@@ -2816,6 +2816,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_dup1')) setTimeout(function(){ dupFix(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup2')) setTimeout(function(){ dupFix2(); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup3')) setTimeout(function(){ dupFix3(); },18000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_dup4')) setTimeout(function(){ dupFix4(); },24000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rc1')) setTimeout(function(){ rateClose1(); },21000); }catch(e){}
   try{ setTimeout(function(){ planSnap(); },20000); }catch(e){}
 }
@@ -2952,6 +2953,34 @@ async function rateClose1(){
       if(/mobilmedia|bauhaus|jysk v650/.test(nm)||(/^ikea/.test(nm)&&/rata 1\/5(?!\d)/.test(d))){ await writeRange(sheetId,'Ciljevi!F'+(i+2),[[0]]); n++; } }
     try{ localStorage.setItem('mf_rc1','1'); }catch(e){}
     if(n){ showToast('Zatvorene završene rate: '+n+' ✓'); try{ loadGoals(); }catch(e){} }
+  }catch(e){}
+}
+async function dupFix4(){
+  if(!sheetId) return;
+  try{
+    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+    const have=new Set((meta.sheets||[]).map(x=>x.properties.title)); let n=0;
+    const num=v=>parseFloat(revKey('',v,'').split('|')[1])||0;
+    const RM=/rata\s*(\d+)\s*\/\s*(\d+)/i;
+    for(const m of MONTHS_HR){
+      if(!have.has(m)) continue;
+      const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!A57:O500')}`);
+      const rows=(res.values||[]).map((r,i)=>({r,row:57+i})).filter(x=>x.r&&x.r[1]&&x.r[11]&&['Prijenos','Prihod','Uplaceno'].indexOf(x.r[8]||'')<0&&!/^(zaba|revolut|plan visa):/i.test(x.r[11]));
+      const used=new Set();
+      for(const f of rows){
+        if(used.has(f.row)||RM.test(f.r[11])) continue;
+        const A=num(f.r[5]), tk=simTok(f.r[11]);
+        const b=rows.find(x=>x!==f&&!used.has(x.row)&&RM.test(x.r[11])&&(function(){ const q=RM.exec(x.r[11]); return Math.abs(num(x.r[5])*(+q[2])-A)<=Math.max(1,A*0.01); })()&&simTok(x.r[11]).some(t=>tk.indexOf(t)>=0));
+        if(!b) continue; used.add(f.row); used.add(b.row);
+        const mk=/\(?rata\s*\d+\/\d+[^)]*\)?/i.exec(b.r[11]);
+        if(/^pbz visa:/i.test(b.r[11])) await writeRange(sheetId, `${m}!L${b.row}`, [[f.r[11]+' '+(mk?mk[0].replace(/\s*·.*$/,'').replace(/^\(?/,'(').replace(/\)?$/,')'):'')]]);
+        if(f.r[12]&&!b.r[12]) await writeRange(sheetId, `${m}!M${b.row}:N${b.row}`, [[f.r[12], f.r[13]||'']]);
+        await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!B'+f.row+':O'+f.row)}:clear`,{method:'POST'});
+        n++;
+      }
+    }
+    try{ localStorage.setItem('mf_dup4','1'); }catch(e){}
+    if(n){ showToast('Spojeno računa koji su već u ratama: '+n+' ✓'); try{ rowsCacheClear(); loadPregled(); }catch(e){} }
   }catch(e){}
 }
 async function dupFix3(){
@@ -4732,7 +4761,7 @@ async function findSimilarRow(month, store, amt){
   try{
     const rows=await getRows(sheetId, month, 'A57:N500'), tk=simTok(store); if(!tk.length) return null;
     for(let i=0;i<rows.length;i++){ const r=rows[i]; if(!r||!r[1]) continue; if(['Prijenos','Prihod','Uplaceno'].indexOf(r[8]||'')>=0) continue;
-      const a=parseFloat(revKey('',r[5],'').split('|')[1])||0; if(Math.abs(a-amt)>0.05) continue;
+      const a=parseFloat(revKey('',r[5],'').split('|')[1])||0; const _mm=/rata\s*(\d+)\s*\/\s*(\d+)/i.exec(r[11]||''); if(Math.abs(a-amt)>0.05&&!(_mm&&Math.abs(a*(+_mm[2])-amt)<=Math.max(1,amt*0.01))) continue;
       if(simTok(r[11]||'').some(t=>tk.indexOf(t)>=0)) return {row:57+i,r:r}; }
   }catch(e){}
   return null;
