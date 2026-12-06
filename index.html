@@ -2816,6 +2816,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_dup1')) setTimeout(function(){ dupFix(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup2')) setTimeout(function(){ dupFix2(); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup3')) setTimeout(function(){ dupFix3(); },18000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_rc1')) setTimeout(function(){ rateClose1(); },21000); }catch(e){}
   try{ setTimeout(function(){ planSnap(); },20000); }catch(e){}
 }
 // jednokratno: nova pravila kategorija primijeni unatrag na uvezene stavke (ne dira ono što si ručno promijenila)
@@ -2940,6 +2941,17 @@ async function dupFix(){
     }
     try{ localStorage.setItem('mf_dup1','1'); }catch(e){}
     if(n){ showToast('Spojeno duplih rata: '+n+' ✓ (opis ostaje tvoj)'); try{ loadPregled(); }catch(e){} }
+  }catch(e){}
+}
+async function rateClose1(){
+  if(!sheetId) return;
+  try{
+    const rows=await getRows(sheetId,'Ciljevi','A2:H200'); let n=0;
+    for(let i=0;i<rows.length;i++){ const r=rows[i]; if(!r||r[1]!=='loan'||(parseInt(r[5])||0)<=0) continue;
+      const nm=rateNorm(r[0]), d=r[6]||'';
+      if(/mobilmedia|bauhaus|jysk v650/.test(nm)||(/^ikea/.test(nm)&&/rata 1\/5(?!\d)/.test(d))){ await writeRange(sheetId,'Ciljevi!F'+(i+2),[[0]]); n++; } }
+    try{ localStorage.setItem('mf_rc1','1'); }catch(e){}
+    if(n){ showToast('Zatvorene završene rate: '+n+' ✓'); try{ loadGoals(); }catch(e){} }
   }catch(e){}
 }
 async function dupFix3(){
@@ -3961,6 +3973,19 @@ async function rateFromImport(items){
   if(add.length) await appendRows(sheetId,'Ciljevi',add);
   return n;
 }
+// iz uvoza: PBZ rate u Ciljevima kojih nema na novom izvatku -> pitaj želiš li ih zatvoriti
+async function rateCloseMissing(items){
+  var rt=items.filter(function(o){ return o.rate; });
+  if(!rt.length) return 0;
+  var newest=rt.reduce(function(a,o){ return o.date>a?o.date:a; },'0');
+  if((Date.now()-new Date(newest).getTime())>50*864e5) return 0;
+  var rows=(await getRows(sheetId,'Ciljevi','A2:H200')).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r&&x.r[0]&&x.r[1]==='loan'&&/^PBZ Visa/.test(x.r[6]||'')&&(parseInt(x.r[5])||0)>0; });
+  var miss=rows.filter(function(g){ var pd=rateParseDesc(g.r[6]); return !rt.some(function(o){ var key=rateNorm(o.rate.name).split(/[^a-z0-9]+/).filter(Boolean)[0]||''; return key&&rateNorm(g.r[0]).indexOf(key)>=0&&(!pd||pd.N===o.rate.N); }); });
+  if(!miss.length) return 0;
+  if(!confirm('Ove rate nisu na novom PBZ izvatku:\n\n'+miss.map(function(g){ return '• '+g.r[0]+' ('+g.r[6]+')'; }).join('\n')+'\n\nZnači li to da su završene? OK = zatvori ih (preostalo 0), Odustani = ostavi kako jest.')) return 0;
+  for(var g of miss) await writeRange(sheetId,'Ciljevi!F'+g.row,[[0]]);
+  return miss.length;
+}
 // uplata od 46 € Danijeli (mama, mobitel) smanjuje preostale rate cilja "Tehnika (mama)"
 async function momFromImport(items){
   var n=items.filter(function(o){ return !o.income && o.amount>0 && Math.abs(o.amount-46)<0.01 && (/danijela\s+buzan/i.test(rateNorm((o.desc||'')+' '+(o.note||''))) || /keks\s*pay/i.test(o.desc||'')); }).length;
@@ -4640,7 +4665,7 @@ async function revImport(){
       const data=by[m].sort((a,b)=>a.date<b.date?-1:1).map(mk);
       await writeRange(sheetId, `${m}!A${row}`, data);
     }
-    let rateN=0; try{ rateN=await rateFromImport(on); }catch(e){} try{ rateN+=await momFromImport(on); }catch(e){} _ratePlanSig='';
+    let rateN=0; try{ rateN=await rateFromImport(on); }catch(e){} try{ rateN+=await momFromImport(on); }catch(e){} try{ rateN+=await rateCloseMissing(on); }catch(e){} _ratePlanSig='';
     let balMsg=''; try{ balMsg=await imAutoBalance(REV_ROWS._bal); }catch(e){}
     hideSaveOverlay(); revClose();
     showToast('Uvezeno '+on.length+' '+stavke(on.length,'acc')+' ✓'+(rateN?', rate ažurirane: '+rateN:'')+(balMsg?', stanje: '+balMsg:'')+(upFail?' (izvadak nije spremljen na Drive)':''));
