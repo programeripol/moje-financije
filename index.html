@@ -2815,6 +2815,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_ins1')) setTimeout(function(){ insFix(); },9000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup1')) setTimeout(function(){ dupFix(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup2')) setTimeout(function(){ dupFix2(); },15000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_dup3')) setTimeout(function(){ dupFix3(); },18000); }catch(e){}
   try{ setTimeout(function(){ planSnap(); },20000); }catch(e){}
 }
 // jednokratno: nova pravila kategorija primijeni unatrag na uvezene stavke (ne dira ono što si ručno promijenila)
@@ -2939,6 +2940,33 @@ async function dupFix(){
     }
     try{ localStorage.setItem('mf_dup1','1'); }catch(e){}
     if(n){ showToast('Spojeno duplih rata: '+n+' ✓ (opis ostaje tvoj)'); try{ loadPregled(); }catch(e){} }
+  }catch(e){}
+}
+async function dupFix3(){
+  if(!sheetId) return;
+  try{
+    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+    const have=new Set((meta.sheets||[]).map(x=>x.properties.title)); let n=0;
+    const num=v=>parseFloat(revKey('',v,'').split('|')[1])||0;
+    const RM=/\(rata\s*\d+\/\d+/i;
+    for(const m of MONTHS_HR){
+      if(!have.has(m)) continue;
+      const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!A57:O500')}`);
+      const rows=(res.values||[]).map((r,i)=>({r,row:57+i})).filter(x=>x.r&&x.r[1]&&x.r[11]&&['Prijenos','Prihod','Uplaceno'].indexOf(x.r[8]||'')<0&&!/^(zaba|revolut|pbz visa|plan visa):/i.test(x.r[11]));
+      const used=new Set();
+      for(const b of rows){
+        if(used.has(b.row)||!RM.test(b.r[11])) continue;
+        const a=rows.find(x=>x!==b&&!used.has(x.row)&&!RM.test(x.r[11])&&Math.abs(num(x.r[5])-num(b.r[5]))<=0.05&&simTok(x.r[11]).some(t=>simTok(b.r[11]).indexOf(t)>=0));
+        if(!a) continue; used.add(a.row); used.add(b.row);
+        const mk=RM.exec(b.r[11]) && /\(rata\s*\d+\/\d+[^)]*\)/i.exec(b.r[11]);
+        if(mk) await writeRange(sheetId, `${m}!L${a.row}`, [[a.r[11]+' '+mk[0]]]);
+        if(b.r[12]&&!a.r[12]) await writeRange(sheetId, `${m}!M${a.row}:N${a.row}`, [[b.r[12], b.r[13]||'']]);
+        await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!B'+b.row+':O'+b.row)}:clear`,{method:'POST'});
+        n++;
+      }
+    }
+    try{ localStorage.setItem('mf_dup3','1'); }catch(e){}
+    if(n){ showToast('Spojeno duplih rata: '+n+' ✓'); try{ rowsCacheClear(); loadPregled(); }catch(e){} }
   }catch(e){}
 }
 async function dupFix2(){
@@ -3923,6 +3951,7 @@ async function rateFromImport(items){
     if(g){
       var cur=parseInt(g.r[5])||0;
       if(rem<cur){ await writeRange(sheetId,'Ciljevi!F'+g.row,[[rem]]); g.r[5]=rem; n++; }
+      if(/PBZ Visa · rata/.test(g.r[6]||'')){ var _pd=rateParseDesc(g.r[6]); if(!_pd||_pd.k!==h.k){ await writeRange(sheetId,'Ciljevi!G'+g.row,[['PBZ Visa · rata '+h.k+'/'+h.N]]); g.r[6]='PBZ Visa · rata '+h.k+'/'+h.N; } }
     } else if(rem>0 && !add.some(function(a){ return a[0]===h.name && a[6].indexOf('/'+h.N)>=0; })){
       var nm=h.name.replace(/\s+/g,' ').trim().split(' ').slice(0,3).join(' ');
       add.push([nm,'loan',Math.round(h.amt*h.N*100)/100,0,h.amt,rem,'PBZ Visa · rata '+h.k+'/'+h.N,today()]);
@@ -4480,8 +4509,11 @@ async function revFinish(acc){
     const GEN=/^(pbz|visa|rata|premium|zagreb|zagr|kupovina|placanje|card|payment|transfer|d\.o\.o|hrv|hr)$/;
     out.forEach(o=>{ const mi=parseInt(o.date.slice(5,7))-1; if(seen[mi]&&seen[mi].has(revKey(fmtDateHR(o.date),o.amount,o.note))){ o.dup=true; o.on=false; return; }
       if(fz[mi]&&fz[mi].length){ const toks=rateNorm((o.desc||'')+' '+((o.rate&&o.rate.name)||'')).split(/[^a-z0-9]+/).filter(t=>t.length>=4&&!GEN.test(t)&&!/^\d+$/.test(t)); const _dd=function(x){ const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(x||'')); return m?Date.UTC(+m[3],+m[2]-1,+m[1])/864e5:null; }; const _od=_dd(fmtDateHR(o.date));
-        const hit=fz[mi].find(f=>{ if(!(Math.abs(f.a-Math.abs(o.amount))<=0.05&&toks.some(t=>f.n.indexOf(t)>=0))) return false; if(o.rate) return true; const fd=_dd(f.d); return fd==null||_od==null||Math.abs(fd-_od)<=10; });
-        if(hit){ fz[mi]=fz[mi].filter(f=>f!==hit); if(hit.d===fmtDateHR(o.date)&&Math.abs(hit.a-Math.abs(o.amount))<0.005){ o.dup=true; o.on=false; } else { o.merge={row:hit.row,cat:hit.cat,url:hit.url}; o.on=true; } } }
+        const _isRM=f=>/\(rata\s*\d+\/\d+/i.test(f.note0||'');
+        const cands=fz[mi].filter(f=>{ if(!(Math.abs(f.a-Math.abs(o.amount))<=0.05&&toks.some(t=>f.n.indexOf(t)>=0))) return false; if(o.rate) return true; const fd=_dd(f.d); return fd==null||_od==null||Math.abs(fd-_od)<=10; });
+        cands.sort((x,y)=>(_isRM(x)?1:0)-(_isRM(y)?1:0));
+        const hit=cands[0];
+        if(hit){ const extra=o.rate?cands.slice(1).filter(_isRM):[]; fz[mi]=fz[mi].filter(f=>f!==hit&&extra.indexOf(f)<0); if(hit.d===fmtDateHR(o.date)&&Math.abs(hit.a-Math.abs(o.amount))<0.005&&!extra.length){ o.dup=true; o.on=false; } else { o.merge={row:hit.row,cat:hit.cat,url:hit.url,note0:hit.note0,clear:extra.map(e=>({row:e.row,url:e.url}))}; o.on=true; } } }
       if(o.rate&&plan[mi]){ const key=rateNorm(o.rate.name).split(/[^a-z0-9]+/).filter(Boolean)[0]||'', re=new RegExp('rata '+o.rate.k+'/'+o.rate.N+'(?!\\d)'); const pl=plan[mi].find(p=>re.test(p.n)&&p.n.indexOf(key)>=0); if(pl){ o.planRow=pl.row; plan[mi]=plan[mi].filter(p=>p!==pl); } } });
   }catch(e){ hideSaveOverlay(); showToast('Greška pri provjeri: '+(e.message||e),5000,'err'); return; }
   hideSaveOverlay();
@@ -4597,7 +4629,9 @@ async function revImport(){
         try{ urls.set(f, await revUploadStatement(f,m)); }catch(e){ upFail++; }
       }
       const mk=o=>{ const d=Array(14).fill(''); d[1]=fmtDateHR(o.date); d[5]=o.amount; d[8]=o.cat; d[11]=o.note; d[12]=(o.src&&urls.get(o.src))||''; return d; };
-      for(const o of by[m].filter(o=>o.merge)){ const r=o.merge.row; await writeRange(sheetId, `${m}!B${r}`, [[fmtDateHR(o.date)]]); await writeRange(sheetId, `${m}!F${r}`, [[o.amount]]); const u=(o.src&&urls.get(o.src))||''; if(u&&!o.merge.url) await writeRange(sheetId, `${m}!M${r}`, [[u]]); if(!o.merge.cat||o.merge.cat==='Other') await writeRange(sheetId, `${m}!I${r}`, [[o.cat]]); }
+      for(const o of by[m].filter(o=>o.merge)){ const r=o.merge.row; await writeRange(sheetId, `${m}!B${r}`, [[fmtDateHR(o.date)]]); await writeRange(sheetId, `${m}!F${r}`, [[o.amount]]); const u=(o.src&&urls.get(o.src))||''; if(u&&!o.merge.url) await writeRange(sheetId, `${m}!M${r}`, [[u]]); if(!o.merge.cat||o.merge.cat==='Other') await writeRange(sheetId, `${m}!I${r}`, [[o.cat]]);
+        if(o.rate&&o.merge.note0&&!/\(rata\s*\d+\/\d+/i.test(o.merge.note0)) await writeRange(sheetId, `${m}!L${r}`, [[o.merge.note0+' (rata '+o.rate.k+'/'+o.rate.N+')']]);
+        for(const c of (o.merge.clear||[])){ if(c.url&&!o.merge.url&&!u) await writeRange(sheetId, `${m}!M${r}`, [[c.url]]); await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!B'+c.row+':O'+c.row)}:clear`,{method:'POST'}); } }
       by[m]=by[m].filter(o=>!o.merge);
       for(const o of by[m].filter(o=>o.planRow)) await writeRange(sheetId, `${m}!A${o.planRow}`, [mk(o)]);
       by[m]=by[m].filter(o=>!o.planRow);
