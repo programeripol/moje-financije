@@ -5215,7 +5215,6 @@ function openEditReceipt(sheetRow,monthName,datum,iznos,kat,bilj,driveUrl){
       bk.style.display='flex';
     } else bk.style.display='none';
   }
-  (function(){ var ri=rataInfo(bilj,iznos,MONTHS_HR.indexOf(monthName)), bx=document.getElementById('edit-rata-info'); if(!bx) return; if(ri){ bx.textContent='💳 '+ri.txt.charAt(0).toUpperCase()+ri.txt.slice(1); bx.style.display='block'; } else bx.style.display='none'; })();
   const di=bilj.indexOf(' — ');
   const store=di>=0?bilj.slice(0,di):bilj;
   const note=di>=0?bilj.slice(di+3):'';
@@ -5226,21 +5225,23 @@ function openEditReceipt(sheetRow,monthName,datum,iznos,kat,bilj,driveUrl){
   document.getElementById('edit-date').value=iso;
   document.getElementById('edit-cat').value=kat; const _cEV=document.getElementById('csel-edit-cat-val');if(_cEV){_cEV.textContent=kat?(CAT_HR[kat]||kat):'Odaberi kategoriju';} document.querySelectorAll('#csel-edit-cat li[data-v]').forEach(l=>l.classList.toggle('csel-sel',l.dataset.v===kat));
   document.getElementById('edit-note').value=note;
-  // pre-fill rate fields if note contains rata label
+  // postojeća rata (oznaka "rata k/N"): uključi toggle, prikaži koliko je plaćeno/ostalo/do kada
+  window._editRateExisting=null;
   (function(){
-    var _noteEl=document.getElementById('edit-note');
-    var _noteVal=_noteEl?_noteEl.value:'';
-    var _rateMatch=_noteVal.match(/\(rata 1\/(\d+)(?:\s·\s([^)]+))?\)/);
-    if(_rateMatch){
-      var _tog=document.getElementById('edit-rate-toggle');
-      var _cnt=document.getElementById('edit-rate-count');
-      var _crd=document.getElementById('edit-rate-card');
-      if(_tog)_tog.checked=true;
-      if(_cnt)_cnt.value=_rateMatch[1];
-      if(_crd)_crd.value=(_rateMatch[2]||'').trim();
-      if(_noteEl)_noteEl.value=_noteVal.replace(/\s*\(rata 1\/\d+[^)]*\)/,'');
-      toggleEditRateFields();
-    }
+    var sEl=document.getElementById('edit-store'), nEl=document.getElementById('edit-note');
+    var all=bilj||'', m=/rata\s*(\d+)\s*\/\s*(\d+)/i.exec(all);
+    var tog=document.getElementById('edit-rate-toggle'), cnt=document.getElementById('edit-rate-count'), crd=document.getElementById('edit-rate-card'), ex=document.getElementById('edit-rate-existing');
+    if(ex) ex.style.display='none';
+    if(cnt) cnt.disabled=false;
+    if(!m){ if(cnt) cnt.value=''; if(crd) crd.value=''; return; }
+    var k=+m[1], N=+m[2], inText=!/\(\s*rata\s*\d+/i.test(all), card='';
+    var pm=/\(\s*rata\s*\d+\s*\/\s*\d+(?:\s*·\s*([^)]*))?\)/i.exec(all); if(pm) card=(pm[1]||'').trim();
+    if(!inText){ var rm=/\s*\(\s*rata\s*\d+\s*\/\s*\d+[^)]*\)/ig; if(sEl) sEl.value=sEl.value.replace(rm,'').trim(); if(nEl) nEl.value=nEl.value.replace(rm,'').trim(); }
+    window._editRateExisting={k:k,N:N,inText:inText};
+    if(tog) tog.checked=true; if(cnt){ cnt.value=N; cnt.disabled=true; } if(crd) crd.value=card;
+    var ri=rataInfo(all,iznos,MONTHS_HR.indexOf(monthName));
+    if(ex&&ri){ var rem=ri.rem; ex.innerHTML='💳 Rata '+k+' od '+N+'<br>Plaćeno: '+k+' · ostalo: '+rem+(rem?' ('+rem+' × '+eur(iznos)+')':'')+'<br>'+(rem?ri.txt.replace(/^.*zadnja rata: /,'Zadnja rata: '):'Ovo je zadnja rata')+'<br><span style="font-weight:600;opacity:.75">Iznos gore je iznos jedne rate.</span>'; ex.style.display='block'; }
+    toggleEditRateFields();
   })();
   document.getElementById('edit-sheet-row').value=sheetRow;
   document.getElementById('edit-month-name').value=monthName;
@@ -5262,6 +5263,7 @@ function openEditReceipt(sheetRow,monthName,datum,iznos,kat,bilj,driveUrl){
   document.getElementById('edit-drawer').classList.add('open');
 }
 function closeEditDrawer(){
+  window._editRateExisting=null; var _cnt=document.getElementById('edit-rate-count'); if(_cnt) _cnt.disabled=false; var _exb=document.getElementById('edit-rate-existing'); if(_exb) _exb.style.display='none';
   var _ert=document.getElementById('edit-rate-toggle');if(_ert){_ert.checked=false;toggleEditRateFields();}
   document.getElementById("edit-overlay").classList.remove("open");
   document.getElementById("edit-drawer").classList.remove("open");
@@ -5313,9 +5315,9 @@ async function saveEditedReceipt(){
     const bilj=note?store+' — '+note:store;
     const datumHR=fmtDateHR(date);
     await writeRange(sheetId,monthName+'!B'+sheetRow,[[datumHR]]);
-    await writeRange(sheetId,monthName+'!F'+sheetRow,(function(){var _eRateTog=document.getElementById('edit-rate-toggle');var _eIsRate=!!(_eRateTog&&_eRateTog.checked);var _eRateN=_eIsRate?Math.max(2,Math.min(36,parseInt((document.getElementById('edit-rate-count')||{}).value)||6)):1;var _eRateCard=_eIsRate?((document.getElementById('edit-rate-card')||{}).value||'').trim():'';var _eRataAmt=_eIsRate?Math.round(amount/_eRateN*100)/100:amount;window._editRate={on:_eIsRate,n:_eRateN,card:_eRateCard,amt:_eRataAmt,bilj:bilj,kat:kat,datumHR:datumHR};return[[_eRataAmt]];}()));
+    await writeRange(sheetId,monthName+'!F'+sheetRow,(function(){var _eRateTog=document.getElementById('edit-rate-toggle');var _ex0=window._editRateExisting; var _eIsRate=!!(_eRateTog&&_eRateTog.checked&&!_ex0);var _eRateN=_eIsRate?Math.max(2,Math.min(36,parseInt((document.getElementById('edit-rate-count')||{}).value)||6)):1;var _eRateCard=_eIsRate?((document.getElementById('edit-rate-card')||{}).value||'').trim():'';var _eRataAmt=_eIsRate?Math.round(amount/_eRateN*100)/100:amount;window._editRate={on:_eIsRate,n:_eRateN,card:_eRateCard,amt:_eRataAmt,bilj:bilj,kat:kat,datumHR:datumHR};return[[_eRataAmt]];}()));
     await writeRange(sheetId,monthName+'!I'+sheetRow,[[kat]]);
-    await writeRange(sheetId,monthName+'!L'+sheetRow,[[(window._editRate&&window._editRate.on?bilj+' (rata 1/'+window._editRate.n+(window._editRate.card?' · '+window._editRate.card:'')+')':bilj)]]);
+    await writeRange(sheetId,monthName+'!L'+sheetRow,[[(window._editRateExisting&&(document.getElementById('edit-rate-toggle')||{}).checked?(window._editRateExisting.inText?bilj:bilj+' (rata '+window._editRateExisting.k+'/'+window._editRateExisting.N+(((document.getElementById('edit-rate-card')||{}).value||'').trim()?' · '+(document.getElementById('edit-rate-card').value||'').trim():'')+')'):window._editRate&&window._editRate.on?bilj+' (rata 1/'+window._editRate.n+(window._editRate.card?' · '+window._editRate.card:'')+')':bilj)]]);
     if(window._editRate&&window._editRate.on&&window._editRate.n>1){var _MHR=['Siječanj','Veljača','Ožujak','Travanj','Svibanj','Lipanj','Srpanj','Kolovoz','Rujan','Listopad','Studeni','Prosinac'];var _curIdx=_MHR.indexOf(monthName);for(var _ri=2;_ri<=window._editRate.n;_ri++){var _fm=_MHR[(_curIdx+(_ri-1))%12];try{await ensureMonthSheet(_fm);var _fr=await findNextTrackerRow(_fm);var _fd=Array(14).fill('');_fd[1]=window._editRate.datumHR;_fd[5]=window._editRate.amt;_fd[8]=window._editRate.kat;_fd[11]=window._editRate.bilj+' (rata '+_ri+'/'+window._editRate.n+(window._editRate.card?' · '+window._editRate.card:'')+')';await writeRange(sheetId,_fm+'!A'+_fr,[_fd]);}catch(_re){console.warn('edit rata '+_ri,_re);}}}
     //end-rata;
     hideSaveOverlay();
@@ -5872,7 +5874,6 @@ function syncAmtDisplay(inp){
   </div>
   <div id="edit-img-wrap" style="display:none;margin-bottom:14px;cursor:pointer;border-radius:12px;overflow:hidden;position:relative"><div id="edit-img-spinner" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#f0f4ff;border-radius:12px"><span class="spin-dot"></span></div><img id="edit-img-thumb" style="width:100%;max-height:160px;object-fit:cover;display:block;border-radius:12px;opacity:0;transition:opacity .3s"></div>
   <div id="edit-bank" style="display:none"></div>
-  <div id="edit-rata-info" style="display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#eef3ff;color:#1a2a6c;font-weight:700;font-size:14px"></div>
   <div class="row2">
     <div class="field"><label>Naziv <span class="req">*</span></label><input type="text" id="edit-store" placeholder="Naziv"></div>
     <div class="field"><label>Datum <span class="req">*</span></label><input type="date" id="edit-date"></div>
@@ -5888,6 +5889,7 @@ function syncAmtDisplay(inp){
     </span>
   </label>
   <div id="edit-rate-fields" style="display:none;margin-top:10px;gap:8px;flex-wrap:wrap">
+    <div id="edit-rate-existing" style="display:none;flex-basis:100%;padding:10px 12px;border-radius:12px;background:#eef3ff;color:#1a2a6c;font-weight:700;font-size:13px;line-height:1.5"></div>
     <div style="flex:1;min-width:120px"><label>Kartica</label><input type="text" id="edit-rate-card" class="form-input" placeholder="Visa, Diners, Revolut"></div>
     <div style="flex:1;min-width:80px"><label>Broj rata</label><input type="number" id="edit-rate-count" class="form-input" min="2" max="36" placeholder="6"></div>
   </div>
