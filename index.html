@@ -2641,6 +2641,7 @@ async function ensureResources(){
   }
 
   try{ await yearCarryIfNew(); }catch(e){ console.warn('carry',e); }
+  try{ setTimeout(function(){ yearEnsureNext().catch(function(e){ console.warn('next year',e); }); },4000); }catch(e){}
   await ensureMonthSheet(curMonth());
   await ensurePlanSheet();
   await loadProfile();
@@ -6540,7 +6541,21 @@ async function yearCarry(fromId,toId){
   }
   return {profil:pr.length,ciljevi:cj.length};
 }
+var _yMake={};
 async function yearCreate(y){
+  if(_yMake[y]) return _yMake[y];
+  _yMake[y]=yearCreate0(y);
+  try{ return await _yMake[y]; } finally{ delete _yMake[y]; }
+}
+// uvijek imaj i sljedeću godinu unaprijed (planiranje, rate, prijenos)
+async function yearEnsureNext(){
+  var ny=curYear()+1, nk='mf_next_'+ny;
+  try{ if(localStorage.getItem(nk)) return; }catch(e){}
+  var ex=await yearFind(ny);
+  if(!ex){ await yearCreate(ny); showToast('Napravljena tablica za '+ny+'. ✓'); }
+  try{ localStorage.setItem(nk,'1'); }catch(e){}
+}
+async function yearCreate0(y){
   var ex=await yearFind(y,true); if(ex) return ex;
   var prev=await yearFind(y-1);
   var ss=await gfetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',headers:{'Content-Type':'application/json'},
