@@ -2817,6 +2817,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_dup2')) setTimeout(function(){ dupFix2(); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup3')) setTimeout(function(){ dupFix3(); },18000); }catch(e){}
   try{ if(!localStorage.getItem('mf_dup4')) setTimeout(function(){ dupFix4(); },24000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_dup5')) setTimeout(function(){ dupFix5(); },27000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rc1')) setTimeout(function(){ rateClose1(); },21000); }catch(e){}
   try{ setTimeout(function(){ planSnap(); },20000); }catch(e){}
 }
@@ -2981,6 +2982,36 @@ async function dupFix4(){
     }
     try{ localStorage.setItem('mf_dup4','1'); }catch(e){}
     if(n){ showToast('Spojeno računa koji su već u ratama: '+n+' ✓'); try{ rowsCacheClear(); loadPregled(); }catch(e){} }
+  }catch(e){}
+}
+async function dupFix5(){
+  if(!sheetId) return;
+  try{
+    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+    const have=new Set((meta.sheets||[]).map(x=>x.properties.title)); let n=0;
+    const num=v=>parseFloat(revKey('',v,'').split('|')[1])||0;
+    const RM=/rata\s*(\d+)\s*\/\s*(\d+)/i, strip=t=>String(t||'').replace(/\(?rata\s*\d+\s*\/\s*\d+[^)]*\)?/ig,'').trim();
+    const dn=x=>{ const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(x||'')); return m?Date.UTC(+m[3],+m[2]-1,+m[1]):0; };
+    for(const m of MONTHS_HR){
+      if(!have.has(m)) continue;
+      const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!A57:O500')}`);
+      const rows=(res.values||[]).map((r,i)=>({r,row:57+i})).filter(x=>x.r&&x.r[1]&&x.r[11]&&['Prijenos','Prihod','Uplaceno'].indexOf(x.r[8]||'')<0&&!/^(zaba|revolut|pbz visa|plan visa):/i.test(x.r[11]));
+      const used=new Set();
+      for(const p of rows){
+        if(used.has(p.row)) continue;
+        const pm=RM.exec(p.r[11]);
+        const q=rows.find(x=>{ if(x===p||used.has(x.row)) return false; const xm=RM.exec(x.r[11]); if(!pm&&!xm) return false; if(pm&&xm&&(pm[1]!==xm[1]||pm[2]!==xm[2])) return false; return Math.abs(num(x.r[5])-num(p.r[5]))<=0.05&&simTok(x.r[11]).some(t=>simTok(p.r[11]).indexOf(t)>=0); });
+        if(!q) continue; used.add(p.row); used.add(q.row);
+        const keep=(strip(q.r[11]).length>strip(p.r[11]).length||(strip(q.r[11]).length===strip(p.r[11]).length&&dn(q.r[1])>dn(p.r[1])))?q:p, drop=keep===p?q:p;
+        const mk=RM.exec(keep.r[11])||RM.exec(drop.r[11]);
+        if(!RM.test(keep.r[11])&&mk) await writeRange(sheetId, `${m}!L${keep.row}`, [[keep.r[11]+' (rata '+mk[1]+'/'+mk[2]+')']]);
+        if(drop.r[12]&&!keep.r[12]) await writeRange(sheetId, `${m}!M${keep.row}:N${keep.row}`, [[drop.r[12], drop.r[13]||'']]);
+        await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!B'+drop.row+':O'+drop.row)}:clear`,{method:'POST'});
+        n++;
+      }
+    }
+    try{ localStorage.setItem('mf_dup5','1'); }catch(e){}
+    if(n){ showToast('Spojeno duplih rata: '+n+' ✓'); try{ rowsCacheClear(); loadPregled(); }catch(e){} }
   }catch(e){}
 }
 async function dupFix3(){
