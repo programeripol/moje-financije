@@ -2640,6 +2640,7 @@ async function ensureResources(){
     localStorage.setItem('mf_sheetId_' + curYear(), sheetId);
   }
 
+  try{ await yearCarryIfNew(); }catch(e){ console.warn('carry',e); }
   await ensureMonthSheet(curMonth());
   await ensurePlanSheet();
   await loadProfile();
@@ -2660,26 +2661,17 @@ async function findOrCreateYearSpreadsheet(){
     if(cached) return cached;
   }
 
-  const ss = await gfetch('https://sheets.googleapis.com/v4/spreadsheets',{
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({
-      properties:{title},
-      sheets:[{properties:{title:'Profil'}},{properties:{title:'Ciljevi'}},{properties:{title:'Planovi'}}]
-    })
-  });
-  await appendRows(ss.spreadsheetId,'Profil',[['Ključ','Vrijednost']]);
-  await appendRows(ss.spreadsheetId,'Ciljevi',[['Naziv','Vrsta','Cilj','Trenutno','Mjesečna','Preostalo rata','Opis','Datum']]);
-  await appendRows(ss.spreadsheetId,'Planovi',[['Ključ','Vrijednost','Mjesec']]);
-  return ss.spreadsheetId;
+  return await yearCreate(curYear());
 }
 
-async function ensureMonthSheet(monthName){
-  const meta = await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+async function ensureMonthSheet(monthName,sid,yr){
+  sid=sid||sheetId; yr=yr||curYear();
+  const meta = await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sid}?fields=sheets.properties.title`);
   const exists = meta.sheets?.some(s => s.properties.title === monthName);
   if(exists) return;
 
   // Dodaj tab za novi mjesec
-  await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`,{
+  await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sid}:batchUpdate`,{
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({requests:[{addSheet:{properties:{title:monthName}}}]})
   });
@@ -2687,14 +2679,15 @@ async function ensureMonthSheet(monthName){
   // Inicijaliziraj EXPENSE TRACKER strukturu (isti raspored kao Excel)
   // Redak 1: naslov, redak 55: oznaka sekcije, redak 56: zaglavlje stupaca
   // Podaci od retka 57 — B=datum, F=iznos, I=kategorija, L=bilješka
-  await writeRange(sheetId, `${monthName}!A1`, [[`BUDGET — ${monthName} ${curYear()}`]]);
-  await writeRange(sheetId, `${monthName}!A55`, [['── EXPENSE TRACKER ──────────────────────────────────────────────────────────────']]);
-  await writeRange(sheetId, `${monthName}!B56`, [['DATUM','','','','IZNOS','','','KATEGORIJA','','','BILJEŠKA / DUĆAN']]);
+  await writeRange(sid, `${monthName}!A1`, [[`BUDGET — ${monthName} ${yr}`]]);
+  await writeRange(sid, `${monthName}!A55`, [['── EXPENSE TRACKER ──────────────────────────────────────────────────────────────']]);
+  await writeRange(sid, `${monthName}!B56`, [['DATUM','','','','IZNOS','','','KATEGORIJA','','','BILJEŠKA / DUĆAN']]);
 }
 
-async function findNextTrackerRow(monthName){
+async function findNextTrackerRow(monthName,sid){
+  sid=sid||sheetId;
   try{
-    const res = await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(monthName+'!B57:B500')}`);
+    const res = await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sid}/values/${encodeURIComponent(monthName+'!B57:B500')}`);
     const vals = res.values || [];
     for(let i = 0; i < vals.length; i++){
       if(!vals[i] || !vals[i][0]) return 57 + i;
@@ -4065,11 +4058,11 @@ async function momFromImport(items){
 // ── planirane rate u budućim mjesecima ──
 var _ratePlanBusy=false, _ratePlanSig='';
 function rateParseDesc(d){ var m=/rata\s+(\d+)\s*\/\s*(\d+)/i.exec(d||''); return m?{k:+m[1],N:+m[2]}:null; }
-async function rateMonthNotes(m,cache){
-  if(cache[m]) return cache[m];
+async function rateMonthNotes(m,cache,sid,y){
+  var ck=(y||'')+m; if(cache[ck]) return cache[ck];
   var out=[];
-  try{ await ensureMonthSheet(m); var res=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sheetId+'/values/'+encodeURIComponent(m+'!B57:L500')); out=(res.values||[]).map(function(v){ return (v&&v[10])||''; }); }catch(e){}
-  cache[m]=out; return out;
+  try{ await ensureMonthSheet(m,sid,y); var res=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+(sid||sheetId)+'/values/'+encodeURIComponent(m+'!B57:L500')); out=(res.values||[]).map(function(v){ return (v&&v[10])||''; }); }catch(e){}
+  cache[ck]=out; return out;
 }
 async function rateEnsurePlanned(rows){
   if(_ratePlanBusy||!sheetId) return;
@@ -4078,23 +4071,26 @@ async function rateEnsurePlanned(rows){
   if(sig===_ratePlanSig) return;
   _ratePlanBusy=true;
   try{
-    var now=new Date(), stm=now.getDate()>=4?now.getMonth()+1:now.getMonth(), cache={}, yr=now.getFullYear(), added=0;
+    var now=new Date(), stm=now.getDate()>=4?now.getMonth()+1:now.getMonth(), cache={}, yr=now.getFullYear(), added=0, sids={};
+    sids[yr]=sheetId;
     for(var x of L){
       var pd=rateParseDesc(x.r[6]); if(!pd) continue;
       var N=pd.N, rem=parseInt(x.r[5])||0, nextK=N-rem+1, amt=parseFloat(x.r[4])||0;
       var key=rateNorm(x.r[0]).split(/[^a-z0-9]+/).filter(Boolean)[0]||'';
-      for(var i=0; nextK+i<=N && stm+i<=11; i++){
-        var m=MONTHS_HR[stm+i], k=nextK+i, tag='rata '+k+'/'+N;
-        var notes=await rateMonthNotes(m,cache), re=new RegExp(tag+'(?!\\d)');
+      for(var i=0; nextK+i<=N && i<12; i++){
+        var mi=stm+i, y=yr+Math.floor(mi/12), m=MONTHS_HR[mi%12], k=nextK+i, tag='rata '+k+'/'+N;
+        if(sids[y]===undefined){ sids[y]=await yearFind(y); if(!sids[y]&&y===yr+1){ try{ sids[y]=await yearCreate(y); showToast('Napravljena tablica za '+y+'. (rate se nastavljaju) ✓'); }catch(e){ sids[y]=null; } } }
+        if(!sids[y]) break;
+        var notes=await rateMonthNotes(m,cache,sids[y],y), re=new RegExp(tag+'(?!\\d)');
         if(notes.some(function(n){ var t=rateNorm(n); return re.test(t)&&t.indexOf(key)>=0; })) continue;
-        var row=await findNextTrackerRow(m), d=Array(14).fill('');
-        d[1]=fmtDateHR(yr+'-'+String(stm+i+1).padStart(2,'0')+'-04'); d[5]=amt; d[8]=revCat(x.r[0]); d[11]='Plan Visa: '+tag+' · '+x.r[0];
-        await writeRange(sheetId,m+'!A'+row,[d]); notes.push(d[11]); added++;
+        var row=await findNextTrackerRow(m,sids[y]), d=Array(14).fill('');
+        d[1]=fmtDateHR(y+'-'+String(mi%12+1).padStart(2,'0')+'-04'); d[5]=amt; d[8]=revCat(x.r[0]); d[11]='Plan Visa: '+tag+' · '+x.r[0];
+        await writeRange(sids[y],m+'!A'+row,[d]); notes.push(d[11]); added++;
       }
     }
     _ratePlanSig=sig;
     if(added) showToast('Planirane rate upisane u buduće mjesece ✓');
-  }catch(e){} finally{ _ratePlanBusy=false; }
+  }catch(e){ console.warn('rateEnsurePlanned',e); } finally{ _ratePlanBusy=false; }
 }
 
 // ── IMOVINA ──
@@ -4576,26 +4572,28 @@ function revFromZabaPages(pages,acc){
   });
 }
 async function revFinish(acc){
-  const yr=curYear(); const out=[];
-  acc.items.forEach(o=>{ if(parseInt(o.date.slice(0,4))!==yr) acc.other++; else out.push(o); });
-  out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const out=[]; const sids={};
   showSaveOverlay('Provjeravam već uneseno...');
   try{
     await ensureResources();
-    const months={}; out.forEach(o=>months[parseInt(o.date.slice(5,7))-1]=1);
-    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
-    const have=new Set((meta.sheets||[]).map(s=>s.properties.title));
+    const yrs=[...new Set(acc.items.map(o=>parseInt(o.date.slice(0,4))))];
+    for(const y of yrs){ try{ sids[y]=(y===curYear())?sheetId:await yearFind(y); }catch(e){ sids[y]=null; } }
+    acc.items.forEach(o=>{ if(!sids[parseInt(o.date.slice(0,4))]) acc.other++; else out.push(o); });
+    out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+    const months={}; out.forEach(o=>months[o.date.slice(0,4)+'|'+(parseInt(o.date.slice(5,7))-1)]=1);
+    const haveBy={};
+    for(const y of Object.keys(sids)){ if(!sids[y]) continue; const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sids[y]}?fields=sheets.properties.title`); haveBy[y]=new Set((meta.sheets||[]).map(s=>s.properties.title)); }
     const seen={}, plan={}, fz={};
     for(const mi of Object.keys(months)){
-      const name=MONTHS_HR[mi]; seen[mi]=new Set(); plan[mi]=[]; fz[mi]=[];
-      if(!have.has(name)) continue;
+      const yy=mi.split('|')[0], name=MONTHS_HR[parseInt(mi.split('|')[1])]; seen[mi]=new Set(); plan[mi]=[]; fz[mi]=[];
+      if(!haveBy[yy]||!haveBy[yy].has(name)) continue;
       try{
-        const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(name+'!B57:M500')}`);
+        const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sids[yy]}/values/${encodeURIComponent(name+'!B57:M500')}`);
         (res.values||[]).forEach((v,ix)=>{ if(v&&v[0]) seen[mi].add(revKey(v[0], v[4], v[10])); const nn=rateNorm((v&&v[10])||''); if(v&&v[0]&&!/^(plan visa|pbz visa|zaba|revolut)/.test(nn)&&['Prijenos','Prihod'].indexOf(v[7]||'')<0) fz[mi].push({a:parseFloat(revKey('',v[4],'').split('|')[1])||0,n:nn,row:57+ix,d:String(v[0]).trim(),note0:v[10]||'',cat:v[7]||'',url:v[11]||''}); if(/^plan visa/.test(nn)) plan[mi].push({row:57+ix,n:nn}); });
       }catch(e){}
     }
     const GEN=/^(pbz|visa|rata|premium|zagreb|zagr|kupovina|placanje|card|payment|transfer|d\.o\.o|hrv|hr)$/;
-    out.forEach(o=>{ const mi=parseInt(o.date.slice(5,7))-1; if(seen[mi]&&seen[mi].has(revKey(fmtDateHR(o.date),o.amount,o.note))){ o.dup=true; o.on=false; return; }
+    out.forEach(o=>{ const mi=o.date.slice(0,4)+'|'+(parseInt(o.date.slice(5,7))-1); if(seen[mi]&&seen[mi].has(revKey(fmtDateHR(o.date),o.amount,o.note))){ o.dup=true; o.on=false; return; }
       if(fz[mi]&&fz[mi].length){ const toks=rateNorm((o.desc||'')+' '+((o.rate&&o.rate.name)||'')).split(/[^a-z0-9]+/).filter(t=>t.length>=4&&!GEN.test(t)&&!/^\d+$/.test(t)); const _dd=function(x){ const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(x||'')); return m?Date.UTC(+m[3],+m[2]-1,+m[1])/864e5:null; }; const _od=_dd(fmtDateHR(o.date));
         const _isRM=f=>/\(rata\s*\d+\/\d+/i.test(f.note0||'');
         const cands=fz[mi].filter(f=>{ if(!(Math.abs(f.a-Math.abs(o.amount))<=0.05&&toks.some(t=>f.n.indexOf(t)>=0))) return false; if(o.rate) return true; const fd=_dd(f.d); return fd==null||_od==null||Math.abs(fd-_od)<=10; });
@@ -4685,9 +4683,10 @@ function revSum(){
   });
 }
 function revClose(){ document.getElementById('rev-modal').style.display='none'; }
-async function revUploadStatement(file,monthName){
+async function revUploadStatement(file,monthName,yr){
   await ensureDriveFolders();
-  const fid=await findOrCreateFolder(monthName, yearFolderId);
+  let yf=yearFolderId; if(yr&&yr!==curYear()) yf=await findOrCreateFolder(String(yr), rootFolderId);
+  const fid=await findOrCreateFolder(monthName, yf);
   const name='Izvadak_'+file.name;
   const q=encodeURIComponent(`name='${name.replace(/'/g,"\\'")}' and '${fid}' in parents and trashed=false`);
   const ex=await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`);
@@ -4707,26 +4706,31 @@ async function revImport(){
   showSaveOverlay('Upisujem '+on.length+' '+stavke(on.length,'acc')+'...');
   try{
     await ensureResources();
-    const by={}; on.forEach(o=>{ const m=MONTHS_HR[parseInt(o.date.slice(5,7))-1]; (by[m]=by[m]||[]).push(o); });
-    let upFail=0;
-    for(const m of Object.keys(by)){
-      await ensureMonthSheet(m);
-      const row=await findNextTrackerRow(m);
+    const by={}; on.forEach(o=>{ const key=o.date.slice(0,4)+'|'+MONTHS_HR[parseInt(o.date.slice(5,7))-1]; (by[key]=by[key]||[]).push(o); });
+    let upFail=0; const _sidY={};
+    for(const key of Object.keys(by)){
+      const yr=parseInt(key.split('|')[0]), m=key.split('|')[1];
+      if(!_sidY[yr]) _sidY[yr]=(yr===curYear())?sheetId:await yearFind(yr);
+      const sid=_sidY[yr];
+      if(!sid){ upFail++; continue; }
+      if(yr!==curYear()&&!(_sidY['c'+yr]!==undefined)){ _sidY['c'+yr]=await yearClosedInfo(sid); if(_sidY['c'+yr]&&!confirm('Godina '+yr+' je zatvorena ('+_sidY['c'+yr]+'). Upisati ove stavke ipak u '+yr+'.?')) { delete by[key]; continue; } }
+      await ensureMonthSheet(m,sid,yr);
+      const row=await findNextTrackerRow(m,sid);
       // izvadak se sprema u Drive folder tog mjeseca; stavka dobiva poveznicu (bez ID-a, da brisanje stavke ne obriše izvadak)
       const urls=new Map();
-      for(const f of new Set(by[m].map(o=>o.src).filter(Boolean))){
-        try{ urls.set(f, await revUploadStatement(f,m)); }catch(e){ upFail++; }
+      for(const f of new Set(by[key].map(o=>o.src).filter(Boolean))){
+        try{ urls.set(f, await revUploadStatement(f,m,yr)); }catch(e){ upFail++; }
       }
       const mk=o=>{ const d=Array(14).fill(''); d[1]=fmtDateHR(o.date); d[5]=o.amount; d[8]=o.cat; d[11]=o.note; d[12]=(o.src&&urls.get(o.src))||''; return d; };
-      for(const o of by[m].filter(o=>o.merge)){ const r=o.merge.row; await writeRange(sheetId, `${m}!B${r}`, [[fmtDateHR(o.date)]]); await writeRange(sheetId, `${m}!F${r}`, [[o.amount]]); const u=(o.src&&urls.get(o.src))||''; if(u&&!o.merge.url) await writeRange(sheetId, `${m}!M${r}`, [[u]]); if(!o.merge.cat||o.merge.cat==='Other') await writeRange(sheetId, `${m}!I${r}`, [[o.cat]]);
-        if(o.rate&&o.merge.note0){ const _re=/\(rata\s*\d+\s*\/\s*\d+([^)]*)\)/i, _n0=o.merge.note0, _nn=_re.test(_n0)?_n0.replace(_re,(mm,rest)=>'(rata '+o.rate.k+'/'+o.rate.N+rest+')'):_n0+' (rata '+o.rate.k+'/'+o.rate.N+')'; if(_nn!==_n0) await writeRange(sheetId, `${m}!L${r}`, [[_nn]]); }
-        for(const c of (o.merge.clear||[])){ if(c.url&&!o.merge.url&&!u) await writeRange(sheetId, `${m}!M${r}`, [[c.url]]); await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!B'+c.row+':O'+c.row)}:clear`,{method:'POST'}); } }
-      by[m]=by[m].filter(o=>!o.merge);
-      for(const o of by[m].filter(o=>o.planRow)) await writeRange(sheetId, `${m}!A${o.planRow}`, [mk(o)]);
-      by[m]=by[m].filter(o=>!o.planRow);
-      if(!by[m].length) continue;
-      const data=by[m].sort((a,b)=>a.date<b.date?-1:1).map(mk);
-      await writeRange(sheetId, `${m}!A${row}`, data);
+      for(const o of by[key].filter(o=>o.merge)){ const r=o.merge.row; await writeRange(sid, `${m}!B${r}`, [[fmtDateHR(o.date)]]); await writeRange(sid, `${m}!F${r}`, [[o.amount]]); const u=(o.src&&urls.get(o.src))||''; if(u&&!o.merge.url) await writeRange(sid, `${m}!M${r}`, [[u]]); if(!o.merge.cat||o.merge.cat==='Other') await writeRange(sid, `${m}!I${r}`, [[o.cat]]);
+        if(o.rate&&o.merge.note0){ const _re=/\(rata\s*\d+\s*\/\s*\d+([^)]*)\)/i, _n0=o.merge.note0, _nn=_re.test(_n0)?_n0.replace(_re,(mm,rest)=>'(rata '+o.rate.k+'/'+o.rate.N+rest+')'):_n0+' (rata '+o.rate.k+'/'+o.rate.N+')'; if(_nn!==_n0) await writeRange(sid, `${m}!L${r}`, [[_nn]]); }
+        for(const c of (o.merge.clear||[])){ if(c.url&&!o.merge.url&&!u) await writeRange(sid, `${m}!M${r}`, [[c.url]]); await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sid}/values/${encodeURIComponent(m+'!B'+c.row+':O'+c.row)}:clear`,{method:'POST'}); } }
+      by[key]=by[key].filter(o=>!o.merge);
+      for(const o of by[key].filter(o=>o.planRow)) await writeRange(sid, `${m}!A${o.planRow}`, [mk(o)]);
+      by[key]=by[key].filter(o=>!o.planRow);
+      if(!by[key].length) continue;
+      const data=by[key].sort((a,b)=>a.date<b.date?-1:1).map(mk);
+      await writeRange(sid, `${m}!A${row}`, data);
     }
     let rateN=0; try{ rateN=await rateFromImport(on); }catch(e){} try{ rateN+=await momFromImport(on); }catch(e){} try{ rateN+=await rateCloseMissing(on); }catch(e){} _ratePlanSig='';
     let balMsg=''; try{ balMsg=await imAutoBalance(REV_ROWS._bal); }catch(e){}
@@ -6502,25 +6506,140 @@ async function bkpOffer(){
 }
 </script>
 
+<script>
+// ── VIŠE GODINA: tablica po godini, prijenos, zatvaranje ──
+var _ySid={};
+function yearTitleOf(y){ return 'Moje Financije '+y; }
+async function yearFind(y,noCache){
+  if(y===curYear()&&sheetId&&!noCache) return sheetId;
+  if(!noCache){
+    if(_ySid[y]) return _ySid[y];
+    try{ var c=localStorage.getItem('mf_sheetId_'+y); if(c){ _ySid[y]=c; return c; } }catch(e){}
+  }
+  try{
+    var q=encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and name='"+yearTitleOf(y)+"' and trashed=false");
+    var r=await gfetch('https://www.googleapis.com/drive/v3/files?q='+q+'&fields=files(id)&orderBy=modifiedTime desc');
+    if(r.files&&r.files[0]){ _ySid[y]=r.files[0].id; try{ localStorage.setItem('mf_sheetId_'+y,_ySid[y]); }catch(e){} return _ySid[y]; }
+  }catch(e){}
+  return null;
+}
+async function yearUnf(ssId,range){
+  var r=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+ssId+'/values/'+encodeURIComponent(range)+'?valueRenderOption=UNFORMATTED_VALUE');
+  return r.values||[];
+}
+async function yearCarry(fromId,toId){
+  var pr=await yearUnf(fromId,'Profil!A2:B100');
+  if(pr.length>3){
+    await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+toId+'/values/'+encodeURIComponent('Profil!A2:B100')+':clear',{method:'POST'});
+    await writeRange(toId,'Profil!A2',pr);
+  }
+  var cj=await yearUnf(fromId,'Ciljevi!A2:H200');
+  if(cj.length){
+    await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+toId+'/values/'+encodeURIComponent('Ciljevi!A2:H200')+':clear',{method:'POST'});
+    await writeRange(toId,'Ciljevi!A2',cj);
+  }
+  return {profil:pr.length,ciljevi:cj.length};
+}
+async function yearCreate(y){
+  var ex=await yearFind(y,true); if(ex) return ex;
+  var prev=await yearFind(y-1);
+  var ss=await gfetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({properties:{title:yearTitleOf(y)},sheets:[{properties:{title:'Profil'}},{properties:{title:'Ciljevi'}},{properties:{title:'Planovi'}}]})});
+  var id=ss.spreadsheetId;
+  await appendRows(id,'Profil',[['Ključ','Vrijednost']]);
+  await appendRows(id,'Ciljevi',[['Naziv','Vrsta','Cilj','Trenutno','Mjesečna','Preostalo rata','Opis','Datum']]);
+  await appendRows(id,'Planovi',[['Ključ','Vrijednost','Mjesec']]);
+  if(prev){ try{ await yearCarry(prev,id); }catch(e){ console.warn('carry',e); } }
+  _ySid[y]=id; try{ localStorage.setItem('mf_sheetId_'+y,id); }catch(e){}
+  return id;
+}
+async function yearHasUserData(sid){
+  try{
+    var meta=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sid+'?fields=sheets.properties.title');
+    var have=(meta.sheets||[]).map(function(x){ return x.properties.title; }).filter(function(t){ return MONTHS_HR.indexOf(t)>=0; });
+    for(var m of have){
+      var r=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sid+'/values/'+encodeURIComponent(m+'!B57:L500'));
+      if((r.values||[]).some(function(v){ return v&&v[0]&&!/^plan visa/i.test(rateNorm(v[10]||'')); })) return true;
+    }
+  }catch(e){ return true; }
+  return false;
+}
+// prvi put otvorena nova godina: ako je tablica još netaknuta, ponovno prenesi svježi profil i ciljeve iz prošle godine
+async function yearCarryIfNew(){
+  var y=curYear(), fk='mf_carry_'+y; try{ if(localStorage.getItem(fk)) return; }catch(e){}
+  var prev=await yearFind(y-1);
+  if(prev && prev!==sheetId && !(await yearHasUserData(sheetId))){ await yearCarry(prev,sheetId); try{ rowsCacheClear(); }catch(e){} showToast('Profil i ciljevi preneseni iz '+(y-1)+'. ✓'); }
+  try{ localStorage.setItem(fk,'1'); }catch(e){}
+}
+async function yearClosedInfo(sid){
+  try{ var r=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sid+'/values/'+encodeURIComponent('Izvještaj!A2:B2')); var v=(r.values||[])[0]||[]; return v[0]==='Zatvoreno'?(v[1]||'zatvoreno'):''; }catch(e){ return ''; }
+}
+async function yearClose(y){
+  var sid=await yearFind(y); if(!sid){ showToast('Nema tablice za '+y+'.'); return; }
+  if(!confirm('Zatvoriti godinu '+y+'.? Spremit ću zamrznuti godišnji izvještaj u tablicu '+y+'. (list "Izvještaj"). Podaci ostaju, a stavke iz '+y+'. koje kasnije uvezeš tražit će potvrdu. Nova godina se priprema sa svim prenesenim.')) return;
+  showSaveOverlay('Zatvaram godinu '+y+'...');
+  try{
+    var d=await yrCompute(y,sid), rows=[['IZVJEŠTAJ GODINE '+y,''],['Zatvoreno',new Date().toISOString().slice(0,10)],[''],['Mjesec','Prihod','Potrošeno','Višak','Broj stavki']];
+    var tI=0,tS=0; d.months.forEach(function(m){ tI+=m.inc; tS+=m.sp; rows.push([MONTHS_HR[m.i],Math.round(m.inc*100)/100,Math.round(m.sp*100)/100,Math.round((m.inc-m.sp)*100)/100,m.n]); });
+    rows.push(['UKUPNO',Math.round(tI*100)/100,Math.round(tS*100)/100,Math.round((tI-tS)*100)/100,'']);
+    rows.push(['']); rows.push(['Kategorija','Ukupno','Prosjek/mj']);
+    Object.keys(d.cats).sort(function(a,b){ return d.cats[b]-d.cats[a]; }).forEach(function(k){ rows.push([(CAT_HR[k]||k),Math.round(d.cats[k]*100)/100,Math.round(d.cats[k]/12*100)/100]); });
+    rows.push(['']); rows.push(['Rate i dugovi na kraju godine','Preostalo rata','Mjesečno','Preostaje €']);
+    try{ (await yearUnf(sid,'Ciljevi!A2:H200')).filter(function(r){ return r[1]==='loan'&&(parseInt(r[5])||0)>0; }).forEach(function(r){ var rm=parseInt(r[5])||0, mo=parseFloat(r[4])||0; rows.push([r[0],rm,mo,Math.round(rm*mo*100)/100]); }); }catch(e){}
+    rows.push(['']); rows.push(['Štednja na kraju godine','Ušteđeno','Cilj']);
+    try{ (await yearUnf(sid,'Ciljevi!A2:H200')).filter(function(r){ return r[1]!=='loan'&&r[0]; }).forEach(function(r){ rows.push([r[0],parseFloat(r[3])||0,parseFloat(r[2])||0]); }); }catch(e){}
+    var meta=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sid+'?fields=sheets.properties.title');
+    if(!(meta.sheets||[]).some(function(x){ return x.properties.title==='Izvještaj'; })) await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sid+':batchUpdate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requests:[{addSheet:{properties:{title:'Izvještaj'}}}]})});
+    await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sid+'/values/'+encodeURIComponent('Izvještaj!A1:H200')+':clear',{method:'POST'});
+    await writeRange(sid,'Izvještaj!A1',rows);
+    var nid=await yearFind(y+1); if(!nid){ try{ nid=await yearCreate(y+1); }catch(e){} }
+    hideSaveOverlay(); showToast('Godina '+y+'. zatvorena ✓'+(nid?' Tablica za '+(y+1)+'. je spremna.':''));
+    try{ yrOpen(y); }catch(e){}
+  }catch(e){ hideSaveOverlay(); showToast('Zatvaranje nije uspjelo: '+String(e.message||e).slice(0,80),5000,'err'); }
+}
+async function yearPrepare(y){
+  if(!confirm('Napraviti tablicu "Moje Financije '+y+'" i prenijeti profil, ciljeve, dugove, štednju i imovinu iz '+(y-1)+'.?')) return;
+  showSaveOverlay('Pripremam '+y+'...');
+  try{ await yearCreate(y); _ratePlanSig=''; hideSaveOverlay(); showToast('Tablica za '+y+'. je spremna ✓'); try{ yrOpen(y); }catch(e){} }
+  catch(e){ hideSaveOverlay(); showToast('Nije uspjelo: '+String(e.message||e).slice(0,80),5000,'err'); }
+}
+</script>
 <div id="yr-modal">
   <div class="yr-top"><b id="yr-title">Godina</b><button class="yr-x" onclick="yrClose()" aria-label="Zatvori">×</button></div>
+  <div id="yr-tabs" style="display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 6px"></div>
   <div class="yr-body" id="yr-body"></div>
 </div>
 <script>
-var _yrData=null,_yrTs=0;
-function yrOpen(){
+var _yrData=null,_yrTs=0,_yrYear=0,_yrYears=null;
+async function yrYears(){
+  var ys={}; ys[curYear()]=1;
+  try{ var r=await gfetch("https://www.googleapis.com/drive/v3/files?q="+encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and name contains 'Moje Financije ' and trashed=false")+"&fields=files(name)");
+    (r.files||[]).forEach(function(f){ var m=/Moje Financije (\d{4})$/.exec(f.name||''); if(m) ys[+m[1]]=1; }); }catch(e){}
+  _yrYears=Object.keys(ys).map(Number).sort(); return _yrYears;
+}
+async function yrTabs(){
+  var el=document.getElementById('yr-tabs'); if(!el) return;
+  var ys=_yrYears||[curYear()];
+  var h=ys.map(function(y){ return '<button class="cd-chip'+(y===_yrYear?' on':'')+'" onclick="yrOpen('+y+')">'+y+'</button>'; }).join('');
+  var nx=curYear()+1; if(ys.indexOf(nx)<0) h+='<button class="cd-chip" onclick="yearPrepare('+nx+')">+ Pripremi '+nx+'.</button>';
+  el.innerHTML=h;
+}
+function yrOpen(y){
+  y=(typeof y==='number')?y:curYear();
+  _yrYear=y;
   document.getElementById('yr-modal').classList.add('open');
-  document.getElementById('yr-title').textContent='Godina '+curYear();
-  if(_yrData&&Date.now()-_yrTs<120000){ yrRender(); return; }
+  document.getElementById('yr-title').textContent='Godina '+y;
+  yrTabs(); if(!_yrYears){ yrYears().then(yrTabs); }
+  if(_yrData&&_yrData.y===y&&Date.now()-_yrTs<120000){ yrRender(); return; }
   document.getElementById('yr-body').innerHTML='<div style="padding:40px 10px;text-align:center;font-weight:700;color:#5a584f">Učitavam mjesece…</div>';
-  yrLoad();
+  yrLoad(y);
 }
 function yrClose(){ document.getElementById('yr-modal').classList.remove('open'); }
-async function yrLoad(){
-  var nowIdx=new Date().getMonth();
+async function yrCompute(y,sid){
+  var nowIdx=y<curYear()?11:(y>curYear()?-1:new Date().getMonth());
   var res=await Promise.all(MONTHS_HR.map(function(m,i){
     if(i>nowIdx) return Promise.resolve(null);
-    return getRows(sheetId,m,'A57:N500').catch(function(){return null;});
+    return getRows(sid,m,'A57:N500').catch(function(){return null;});
   }));
   var months=[],cats={};
   res.forEach(function(rows,i){
@@ -6533,9 +6652,16 @@ async function yrLoad(){
       if(cat==='Prihod'){ inc+=a; return; }
       sp+=a; cats[cat]=(cats[cat]||0)+a;
     });
-    months.push({i:i,inc:inc,sp:sp,n:n,cur:i===nowIdx});
+    months.push({i:i,inc:inc,sp:sp,n:n,cur:i===nowIdx&&y===curYear()});
   });
-  _yrData={months:months,cats:cats}; _yrTs=Date.now(); yrRender();
+  return {months:months,cats:cats,y:y};
+}
+async function yrLoad(y){
+  y=y||curYear(); var sid=(y===curYear())?sheetId:await yearFind(y);
+  if(!sid){ document.getElementById('yr-body').innerHTML='<div style="padding:40px 10px;text-align:center;font-weight:700;color:#5a584f">Nema tablice za '+y+'.</div>'; return; }
+  var d; try{ d=await yrCompute(y,sid); }catch(e){ document.getElementById('yr-body').innerHTML='<div style="padding:40px 10px;text-align:center;font-weight:700;color:#5a584f">Ne mogu učitati '+y+'.</div>'; return; }
+  d.closed=await yearClosedInfo(sid);
+  _yrData=d; _yrTs=Date.now(); yrRender();
 }
 function yrBars(vals,col,curI){
   var mx=Math.max.apply(null,vals.map(function(v){return Math.abs(v);}).concat([1]));
@@ -6544,7 +6670,7 @@ function yrBars(vals,col,curI){
   }).join('')+'</div><div class="yr-lbl">'+MONTHS_HR.map(function(m){return '<span>'+m.slice(0,3)+'</span>';}).join('')+'</div>';
 }
 function yrRender(){
-  var d=_yrData, ms=d.months, nowI=new Date().getMonth();
+  var d=_yrData, ms=d.months, nowI=(d.y===curYear())?new Date().getMonth():99;
   var withInc=ms.filter(function(m){return m.inc>0;});
   var done=ms.filter(function(m){return m.n>0&&!m.cur;});
   var totInc=ms.reduce(function(s,m){return s+m.inc;},0), totSp=ms.reduce(function(s,m){return s+m.sp;},0);
@@ -6582,12 +6708,16 @@ function yrRender(){
     cats.map(function(c){
       var avg=c[1]/nM, pl=plan[c[0]]||0, diff=pl?avg-pl:0, col=!pl?'#7a7a6e':(diff>pl*0.05?'#d8506f':(diff<-pl*0.05?'#4f7a2f':'#7a7a6e'));
       var nm=((CAT_HR[c[0]]||c[0])+'').replace(/</g,'&lt;'), cc=CAT_COLORS[c[0]]||'#94a3b8';
-      return '<div class="yr-row" onclick="cdOpen(\''+c[0].replace(/\'/g,'')+'\')"><div class="yr-r1"><span><i style="background:'+cc+'"></i>'+nm+'</span><span>'+eur(c[1])+'</span><b style="color:'+col+'">'+eur(avg)+'</b><span>'+(pl?eur(pl):'—')+'</span></div>'+
+      return '<div class="yr-row"'+(d.y===curYear()?' onclick="cdOpen(\''+c[0].replace(/\'/g,'')+'\')"':'')+'><div class="yr-r1"><span><i style="background:'+cc+'"></i>'+nm+'</span><span>'+eur(c[1])+'</span><b style="color:'+col+'">'+eur(avg)+'</b><span>'+(pl?eur(pl):'—')+'</span></div>'+
         '<div class="yr-bar"><i style="width:'+Math.max(3,c[1]/cmx*100)+'%;background:'+cc+'"></i></div>'+
         (pl&&Math.abs(diff)>pl*0.05?'<div class="yr-hint" style="color:'+col+'">'+(diff>0?'Prosječno ~'+eur(diff)+' više od plana':'Prosječno ~'+eur(-diff)+' manje od plana')+'</div>':'')+'</div>';
     }).join('')+'</div>';
   }
   h+='<p style="margin:2px 4px 0;font-size:12px;font-weight:600;color:#7a7a6e">Višak je prihod minus potrošnja. Tekući mjesec je svjetliji jer još traje.</p>';
+  if(d.y<=curYear()){
+    h+=d.closed?'<div class="yr-card" style="--c:#6b8046"><h3>Godina zatvorena</h3><p>Zatvoreno '+d.closed+'. Zamrznuti izvještaj nalazi se u tablici "Moje Financije '+d.y+'", list "Izvještaj".</p></div>'
+      :'<div class="yr-card" style="--c:#3f9be0"><h3>Zatvori godinu '+d.y+'.</h3><p>Sprema zamrznuti izvještaj ove godine i priprema sljedeću. Profil, ciljevi, dugovi, štednja i rate prenose se u novu godinu.</p><button type="button" class="btn btn-primary" onclick="yearClose('+d.y+')">Zatvori '+d.y+'.</button></div>';
+  }
   document.getElementById('yr-body').innerHTML=h;
 }
 </script>
