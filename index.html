@@ -4599,7 +4599,7 @@ async function revFinish(acc){
         const cands=fz[mi].filter(f=>{ if(!(Math.abs(f.a-Math.abs(o.amount))<=0.05&&toks.some(t=>f.n.indexOf(t)>=0))) return false; if(o.rate) return true; const fd=_dd(f.d); return fd==null||_od==null||Math.abs(fd-_od)<=10; });
         cands.sort((x,y)=>(_isRM(x)?1:0)-(_isRM(y)?1:0));
         const hit=cands[0];
-        if(hit){ const extra=o.rate?cands.slice(1).filter(_isRM):[]; fz[mi]=fz[mi].filter(f=>f!==hit&&extra.indexOf(f)<0); if(hit.d===fmtDateHR(o.date)&&Math.abs(hit.a-Math.abs(o.amount))<0.005&&!extra.length){ o.dup=true; o.on=false; } else { o.merge={row:hit.row,cat:hit.cat,url:hit.url,note0:hit.note0,clear:extra.map(e=>({row:e.row,url:e.url}))}; o.on=true; } } }
+        if(hit){ const extra=o.rate?cands.slice(1).filter(_isRM):[]; fz[mi]=fz[mi].filter(f=>f!==hit&&extra.indexOf(f)<0); if(hit.d===fmtDateHR(o.date)&&Math.abs(hit.a-Math.abs(o.amount))<0.005&&!extra.length&&(!o.rate||new RegExp('rata\\s*'+o.rate.k+'\\s*/\\s*'+o.rate.N+'(?!\\d)','i').test(hit.note0||''))){ o.dup=true; o.on=false; } else { o.merge={row:hit.row,cat:hit.cat,url:hit.url,note0:hit.note0,clear:extra.map(e=>({row:e.row,url:e.url}))}; o.on=true; } } }
       if(o.rate&&!o.dup&&!o.merge&&fz[mi]&&fz[mi].length){ const _tot=o.rate.amt*o.rate.N, _tk=simTok(o.rate.name); const _full=fz[mi].find(f=>Math.abs(f.a-_tot)<=Math.max(1,_tot*0.01)&&_tk.some(t=>f.n.indexOf(t)>=0)); if(_full){ o.maybeDup=true; o.fullTxt='u mjesecu već postoji '+revEsc(o.rate.name)+' od '+eur(_full.a)+' (puni iznos). Rata je dio tog iznosa pa se troši dvaput; obriši puni unos ili isključi ovu ratu'; } }
       if(o.rate&&plan[mi]){ const key=rateNorm(o.rate.name).split(/[^a-z0-9]+/).filter(Boolean)[0]||'', re=new RegExp('rata '+o.rate.k+'/'+o.rate.N+'(?!\\d)'); const pl=plan[mi].find(p=>re.test(p.n)&&p.n.indexOf(key)>=0); if(pl){ o.planRow=pl.row; plan[mi]=plan[mi].filter(p=>p!==pl); } } });
   }catch(e){ hideSaveOverlay(); showToast('Greška pri provjeri: '+(e.message||e),5000,'err'); return; }
@@ -4717,7 +4717,7 @@ async function revImport(){
       }
       const mk=o=>{ const d=Array(14).fill(''); d[1]=fmtDateHR(o.date); d[5]=o.amount; d[8]=o.cat; d[11]=o.note; d[12]=(o.src&&urls.get(o.src))||''; return d; };
       for(const o of by[m].filter(o=>o.merge)){ const r=o.merge.row; await writeRange(sheetId, `${m}!B${r}`, [[fmtDateHR(o.date)]]); await writeRange(sheetId, `${m}!F${r}`, [[o.amount]]); const u=(o.src&&urls.get(o.src))||''; if(u&&!o.merge.url) await writeRange(sheetId, `${m}!M${r}`, [[u]]); if(!o.merge.cat||o.merge.cat==='Other') await writeRange(sheetId, `${m}!I${r}`, [[o.cat]]);
-        if(o.rate&&o.merge.note0&&!/\(rata\s*\d+\/\d+/i.test(o.merge.note0)) await writeRange(sheetId, `${m}!L${r}`, [[o.merge.note0+' (rata '+o.rate.k+'/'+o.rate.N+')']]);
+        if(o.rate&&o.merge.note0){ const _re=/\(rata\s*\d+\s*\/\s*\d+([^)]*)\)/i, _n0=o.merge.note0, _nn=_re.test(_n0)?_n0.replace(_re,(mm,rest)=>'(rata '+o.rate.k+'/'+o.rate.N+rest+')'):_n0+' (rata '+o.rate.k+'/'+o.rate.N+')'; if(_nn!==_n0) await writeRange(sheetId, `${m}!L${r}`, [[_nn]]); }
         for(const c of (o.merge.clear||[])){ if(c.url&&!o.merge.url&&!u) await writeRange(sheetId, `${m}!M${r}`, [[c.url]]); await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!B'+c.row+':O'+c.row)}:clear`,{method:'POST'}); } }
       by[m]=by[m].filter(o=>!o.merge);
       for(const o of by[m].filter(o=>o.planRow)) await writeRange(sheetId, `${m}!A${o.planRow}`, [mk(o)]);
