@@ -1859,6 +1859,7 @@ function fmtDateHR(iso){
   const [y,m,d] = iso.split('-');
   return d ? d.replace(/^0/,'')+'.'+m.replace(/^0/,'')+'.'+y+'.' : iso;
 }
+function rataInfo(b,amt){ var m=/rata\s*(\d+)\s*\/\s*(\d+)/i.exec(b||''); if(!m) return null; var k=+m[1],N=+m[2],rem=Math.max(0,N-k); return {k:k,N:N,rem:rem,txt:'rata '+k+'/'+N+' · '+(rem?'ostalo još '+rem+(rem===1?' rata':(rem<5?' rate':' rata'))+(amt>0?' ('+rem+' × '+eur(amt)+')':''):'zadnja rata')}; }
 function eurIn(n,col){ const x=parseFloat(n||0); return x<0?'<span style="color:'+(col||'#16a34a')+'">+'+eur(-x)+'</span>':eur(x); }
 function eur(n){ const x=parseFloat(n||0); const parts=x.toFixed(2).split('.'); parts[0]=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.'); return parts.join(',') + ' €'; }
 function fmtAmtBlur(inp){const raw=inp.value.replace(/[^0-9,]/g,'').replace(',','.');const n=parseFloat(raw)||0;inp.value=n?eur(n):'';}
@@ -3816,7 +3817,7 @@ async function loadPregled(){
       const planBreak = (_pit.length>1 || (_pit.length===1 && _pit[0].n.trim().toLowerCase()!==(CAT_HR[cat]||cat).toLowerCase())) ? `<div style="font-size:12px;font-weight:600;color:#7090b0;padding:2px 0 8px;line-height:1.5">Plan ${eur(planAmt)}: ${_pit.map(x=>x.n.replace(/</g,'&lt;')+' '+eur(x.a)).join(', ')}</div>` : '';
       const entriesHtml = entries.slice().sort((a,b)=>a.datum.localeCompare(b.datum)).map(e => `<div onclick="editCatEntry(${e.sheetRow})" style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;cursor:pointer;border-top:1px solid #f0f4ff;font-size:12px">
           <span style="color:#7090b0;flex-shrink:0;margin-right:8px">${e.datum}</span>
-          <span style="flex:1;color:#1a1a2e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e.naziv||name}</span>
+          <span style="flex:1;min-width:0;color:#1a1a2e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${String(e.naziv||name).replace(/\s*\(rata\s*\d+\s*\/\s*\d+[^)]*\)/i,'')}${(function(){ var ri=rataInfo(e.bilj,e.iznos); return ri?'<small style="display:block;font-size:11px;font-weight:700;color:var(--th1)">'+ri.txt+'</small>':''; })()}</span>
           <span style="font-weight:600;color:var(--th1);flex-shrink:0;margin-left:8px">${eurIn(e.iznos)}</span>
         </div>`).join('');
       return `<div style="background:var(--color-background-primary,#fff);border:1px solid #e8edf8;border-radius:14px;margin-bottom:8px;overflow:hidden">
@@ -5214,6 +5215,7 @@ function openEditReceipt(sheetRow,monthName,datum,iznos,kat,bilj,driveUrl){
       bk.style.display='flex';
     } else bk.style.display='none';
   }
+  (function(){ var ri=rataInfo(bilj,iznos), bx=document.getElementById('edit-rata-info'); if(!bx) return; if(ri){ bx.textContent='💳 '+ri.txt.charAt(0).toUpperCase()+ri.txt.slice(1); bx.style.display='block'; } else bx.style.display='none'; })();
   const di=bilj.indexOf(' — ');
   const store=di>=0?bilj.slice(0,di):bilj;
   const note=di>=0?bilj.slice(di+3):'';
@@ -5870,6 +5872,7 @@ function syncAmtDisplay(inp){
   </div>
   <div id="edit-img-wrap" style="display:none;margin-bottom:14px;cursor:pointer;border-radius:12px;overflow:hidden;position:relative"><div id="edit-img-spinner" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#f0f4ff;border-radius:12px"><span class="spin-dot"></span></div><img id="edit-img-thumb" style="width:100%;max-height:160px;object-fit:cover;display:block;border-radius:12px;opacity:0;transition:opacity .3s"></div>
   <div id="edit-bank" style="display:none"></div>
+  <div id="edit-rata-info" style="display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#eef3ff;color:#1a2a6c;font-weight:700;font-size:14px"></div>
   <div class="row2">
     <div class="field"><label>Naziv <span class="req">*</span></label><input type="text" id="edit-store" placeholder="Naziv"></div>
     <div class="field"><label>Datum <span class="req">*</span></label><input type="date" id="edit-date"></div>
