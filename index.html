@@ -2813,6 +2813,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_keks1')) setTimeout(function(){ keksFix('mf_keks1',true); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_keks2')) setTimeout(function(){ keksFix('mf_keks2',false); },30000); }catch(e){}
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_rb1')) setTimeout(function(){ planRebalance1(); },48000); }catch(e){}
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
@@ -3164,6 +3165,43 @@ async function canvaFree1(){
     showToast((nPlan||nRow)?('Canva: besplatno od prosinca (plan: '+nPlan+', stavke: '+nRow+')'+(nBank?', stavke iz banke ('+nBank+') nisam dirala':'')+' ✓'):'Canva nije nađena u planu ni u stavkama od prosinca'+(nBank?' (ima '+nBank+' iz banke)':'')+'.');
     try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('canvaFree1',e); }
+}
+async function planRebalance1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    const T={Dom:250,Food:200,Gorivo:130,Rezije:100,Software:60,Zabava:60,Odijelo:60,Auto:60,Tehnika:46,Other:80,Beauty:20,Debt:20,Prijevoz:15,Zdravlje:10,Allianz:5,Hobi:5,Putovanje:5};
+    const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
+    const catOf=function(g){ try{ const c=planCat(g); return c==='Fuel'?'Gorivo':c; }catch(e){ return ''; } };
+    const isCv=function(g){ return /canva/i.test((g&&g.name)||''); };
+    // lists: [{arr,key}] -> primjeni ciljeve; novu stavku dodaj u 'add' listu (promjenjivi)
+    const apply=function(lists, addTo){
+      let ch=false;
+      Object.keys(T).forEach(function(cat){
+        const hits=[]; lists.forEach(function(L){ L.arr.forEach(function(g,i){ if(g&&!isCv(g)&&catOf(g)===cat) hits.push({L:L,g:g}); }); });
+        if(hits.length===1){ if(parseFloat(hits[0].g.amount)!==T[cat]){ hits[0].g.amount=T[cat]; ch=true; } if(!hits[0].g.cat) hits[0].g.cat=cat; }
+        else if(hits.length>1){ lists.forEach(function(L){ L.arr=L.arr.filter(function(g){ return isCv(g)||catOf(g)!==cat; }); L.dirty=true; }); addTo.arr.push({name:(CAT_HR[cat]||cat),cat:cat,amount:T[cat]}); addTo.dirty=true; ch=true; }
+        else { addTo.arr.push({name:(CAT_HR[cat]||cat),cat:cat,amount:T[cat]}); addTo.dirty=true; ch=true; }
+      });
+      return ch;
+    };
+    // profil
+    const pf={arr:parse(profileData.fixed_goals_json),key:'fixed_goals_json'}, pv={arr:parse(profileData.variable_goals_json),key:'variable_goals_json'};
+    if(apply([pf,pv],pv)||true){ profileData.fixed_goals_json=JSON.stringify(pf.arr); profileData.variable_goals_json=JSON.stringify(pv.arr); await saveProfileToSheet(profileData); }
+    let nm=0; const ci=new Date().getMonth();
+    for(let i=ci;i<12;i++){
+      const mp=await loadMonthPlan(i); if(!mp) continue;
+      const m2=Object.assign({},mp);
+      const f={arr:parse(mp.fix_json)}, v={arr:parse(mp.var_json)}, e={arr:parse(mp.exp_json)};
+      const hasF=!!mp.fix_json, hasV=!!mp.var_json, hasE=!!mp.exp_json;
+      if(hasF||hasV) apply([f,v].filter(function(L,ix){ return ix===0?hasF:hasV; }), hasV?v:f);
+      if(hasE) apply([e],e);
+      if(hasF) m2.fix_json=JSON.stringify(f.arr); if(hasV) m2.var_json=JSON.stringify(v.arr); if(hasE) m2.exp_json=JSON.stringify(e.arr);
+      await saveMonthPlan(i,m2); nm++;
+    }
+    try{ localStorage.setItem('mf_rb1','1'); }catch(e){}
+    try{ monthPlanCache={}; }catch(e){}
+    showToast('Novi plan (≈1.326 € + 50 € APY) postavljen od prosinca nadalje ✓'); try{ loadPregled(); }catch(e){}
+  }catch(e){ console.warn('planRebalance1',e); }
 }
 async function keksGroup1(){
   if(!sheetId) return;
