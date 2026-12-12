@@ -6561,9 +6561,14 @@ async function aiScan(file){
 var _srchIdx=null, _srchLoading=false;
 function srchNorm(t){ return String(t==null?'':t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d'); }
 function srchDate(s){ var m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(s||'')); return m?new Date(+m[3],+m[2]-1,+m[1]):null; }
-async function srchLoad(force){
-  if(_srchIdx&&!force) return _srchIdx;
-  if(_srchLoading) return _srchIdx||[];
+var _srchP=null, _srchTs=0;
+function srchLoad(force){
+  if(_srchP) return _srchP;
+  if(_srchIdx&&!force&&(Date.now()-_srchTs)<90000) return Promise.resolve(_srchIdx);
+  _srchP=srchLoad0().then(function(r){ _srchTs=Date.now(); _srchP=null; return r; },function(e){ _srchP=null; return _srchIdx||[]; });
+  return _srchP;
+}
+async function srchLoad0(){
   _srchLoading=true;
   var out=[];
   try{
