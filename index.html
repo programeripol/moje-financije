@@ -2819,6 +2819,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_rz1')) setTimeout(function(){ rezNames1(); },24000); }catch(e){}
   try{ if(!localStorage.getItem('mf_bp1')) setTimeout(function(){ billsPlan1(); },60000); }catch(e){}
   try{ if(!localStorage.getItem('mf_bp2')) setTimeout(function(){ billsPlan2(); },75000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_hf1')) setTimeout(function(){ healthFund1(); },90000); }catch(e){}
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
@@ -3122,6 +3123,30 @@ async function petsPlan26(){
     showToast('Plan za Ljubimce 200 €/mj. (hrana 100, oprema 30, osiguranje 20, veterinar 50) postavljen za sve mjesece ✓');
     try{ monthPlanCache={}; }catch(e){} try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('petsPlan26',e); }
+}
+async function healthFund1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    const Z={name:'Zdravlje (godišnji fond 100 €)',cat:'Zdravlje',amount:8.33};
+    const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
+    const cat=function(g){ try{ return planCat(g); }catch(e){ return ''; } };
+    const drop=function(g){ if(!g) return false; const nn=rateNorm(g.name||'').trim(); return cat(g)==='Zdravlje'||/zdravstven/.test(nn)||(cat(g)==='Allianz'&&nn==='osiguranje'); };
+    const fx=function(arr,add){ const r=(arr||[]).filter(function(g){ return !drop(g); }); if(add) r.push(Object.assign({},Z)); return r; };
+    profileData.fixed_goals_json=JSON.stringify(fx(parse(profileData.fixed_goals_json),false));
+    profileData.variable_goals_json=JSON.stringify(fx(parse(profileData.variable_goals_json),true));
+    await saveProfileToSheet(profileData);
+    for(let i=0;i<12;i++){
+      const mp=await loadMonthPlan(i); if(!mp) continue;
+      const nm=Object.assign({},mp); let ch=false;
+      if(mp.fix_json){ nm.fix_json=JSON.stringify(fx(parse(mp.fix_json),false)); ch=true; }
+      if(mp.var_json){ nm.var_json=JSON.stringify(fx(parse(mp.var_json),true)); ch=true; }
+      if(mp.exp_json){ nm.exp_json=JSON.stringify(fx(parse(mp.exp_json),true)); ch=true; }
+      if(ch) await saveMonthPlan(i,nm);
+    }
+    try{ localStorage.setItem('mf_hf1','1'); }catch(e){}
+    try{ monthPlanCache={}; }catch(e){}
+    showToast('Zdravlje: fond 100 €/god. (8,33 €/mj.), stavka osiguranja uklonjena ✓'); try{ loadPregled(); }catch(e){}
+  }catch(e){ console.warn('healthFund1',e); }
 }
 async function imAdd1(){
   try{
@@ -4126,7 +4151,7 @@ async function loadPregled(){
     const _allSortedCats = Array.from(_allCatKeys).map(c=>[c,actual[c]||0]).sort((a,b)=>b[1]!==a[1]?b[1]-a[1]:(planByCategory[b[0]]||0)-(planByCategory[a[0]]||0));
     // Fond (neiskorišteno se prenosi): Ljubimci — plan × mjeseci od siječnja minus potrošeno od siječnja do ovog mjeseca
     const _carry = {};
-    for(const _cc of ['Pets','Dom']){
+    for(const _cc of ['Pets','Dom','Zdravlje']){
       const _pa = planByCategory[_cc] || 0; if(!(_pa>0)) continue;
       try{
         let _sp = 0;
