@@ -2813,6 +2813,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_keks1')) setTimeout(function(){ keksFix('mf_keks1',true); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_keks2')) setTimeout(function(){ keksFix('mf_keks2',false); },30000); }catch(e){}
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_ast1')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
   try{ if(!localStorage.getItem('mf_nb1')) setTimeout(function(){ nextbikeFix(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_car6')) setTimeout(function(){ carFix(); },16000); }catch(e){}
@@ -3114,6 +3115,16 @@ async function petsPlan26(){
     showToast('Plan za Ljubimce 200 €/mj. (hrana 100, oprema 30, osiguranje 20, veterinar 50) postavljen za sve mjesece ✓');
     try{ monthPlanCache={}; }catch(e){} try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('petsPlan26',e); }
+}
+async function imAdd1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    imLoad(); const td=new Date().toISOString().slice(0,10); let ch=false;
+    if(!ASSETS.some(function(a){ return /fleksibil|apy/i.test(a.name||'')||a.type==='apy'; })){ ASSETS.push({id:'a'+Date.now().toString(36)+'1',name:'Fleksibilan račun (APY)',type:'apy',cur:'GBP',bal:1615.86,r:'',upd:td}); ch=true; }
+    if(!ASSETS.some(function(a){ return /vuaa|vanguard/i.test(a.name||''); })){ ASSETS.push({id:'a'+Date.now().toString(36)+'2',name:'Vanguard S&P 500 (VUAA)',type:'invest',cur:'EUR',bal:200.31,r:'',upd:td}); ch=true; }
+    try{ localStorage.setItem('mf_ast1','1'); }catch(e){}
+    if(ch){ await imSave(); showToast('Imovina: dodan APY (1.615,86 £) i VUAA (200,31 €) ✓'); try{ imSub(); }catch(e){} }
+  }catch(e){}
 }
 async function keksGroup1(){
   if(!sheetId) return;
