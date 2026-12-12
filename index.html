@@ -3095,7 +3095,7 @@ async function petsPlan26(){
   try{
     if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
     const H={name:'Tori hrana',cat:'Pets',amount:100}, O={name:'Oprema i dodaci',cat:'Pets',amount:30}, B={name:'Barkibu osiguranje',cat:'Pets',amount:20}, V={name:'Veterinar i lijekovi',cat:'Pets',amount:50};
-    const isPet=function(g){ try{ return planCat(g)==='Pets'||/barkibu|\\btori|veterinar|ljubim/i.test((g&&g.name)||''); }catch(e){ return false; } };
+    const isPet=function(g){ try{ return planCat(g)==='Pets'||/barkibu|\btori|veterinar|ljubim/i.test((g&&g.name)||''); }catch(e){ return false; } };
     const fixP=function(arr,add){ return (arr||[]).filter(function(g){ return !isPet(g); }).concat(add.map(function(x){ return Object.assign({},x); })); };
     const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
     profileData.fixed_goals_json=JSON.stringify(fixP(parse(profileData.fixed_goals_json),[B]));
