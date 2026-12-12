@@ -1,5 +1,5 @@
 // Service Worker — Moje Financije
-const CACHE = 'moje-financije-v224';
+const CACHE = 'moje-financije-v225';
 const OFFLINE = ['/', './index.html'];
 
 self.addEventListener('install', e => {
