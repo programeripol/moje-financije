@@ -2815,7 +2815,9 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rb1')) setTimeout(function(){ planRebalance1(); },48000); }catch(e){}
   try{ if(!localStorage.getItem('mf_mom3')) setTimeout(function(){ momFix1(); },12000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_ut1')) setTimeout(function(){ utilCat1(); },18000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rz1')) setTimeout(function(){ rezNames1(); },24000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_bp1')) setTimeout(function(){ billsPlan1(); },60000); }catch(e){}
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
@@ -3204,6 +3206,68 @@ async function planRebalance1(){
     try{ monthPlanCache={}; }catch(e){}
     showToast('Novi plan (≈1.326 € + 50 € APY) postavljen od prosinca nadalje ✓'); try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('planRebalance1',e); }
+}
+async function billsPlan1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
+    const catOf=function(g){ try{ return planCat(g); }catch(e){ return ''; } };
+    const BILLS=[{name:'Iskon (internet)',amount:16.99},{name:'Tomato (mobitel)',amount:10.48},{name:'Holding',amount:11.15},{name:'Vodoopskrba i odvodnja',amount:11.54},{name:'Plin (Međimurje plin)',amount:7.79}];
+    const ci=new Date().getMonth(); let prev=null;
+    for(let i=ci-1;i>=0&&!prev;i--){ const mp=await loadMonthPlan(i); if(mp) prev=mp; }
+    const prevItems=function(cat){ const out=[]; if(!prev) return out; ['fix_json','var_json','exp_json'].forEach(function(k){ parse(prev[k]).forEach(function(g){ const nn=rateNorm((g&&g.name)||'').trim(); if(g&&catOf(g)===cat&&(parseFloat(g.amount)||0)>0&&nn!==rateNorm(CAT_HR[cat]||cat)&&!/canva|^ostal/.test(nn)&&!out.some(function(o){return rateNorm(o.name)===nn;})) out.push({name:g.name,cat:cat,amount:parseFloat(g.amount)}); }); }); return out; };
+    const want={Rezije:BILLS.map(function(b){return {name:b.name,cat:'Rezije',amount:b.amount};}), Software:prevItems('Software'), Allianz:prevItems('Allianz')};
+    const fix=function(arrs){ // arrs: [{arr}] ; vraća true ako je mijenjano
+      let ch=false;
+      Object.keys(want).forEach(function(cat){
+        const W=want[cat]; if(!W.length) return;
+        let total=0, host=null, found=false;
+        arrs.forEach(function(L){ L.arr=L.arr.filter(function(g){ if(g&&catOf(g)===cat&&!/canva/i.test(g.name||'')){ const nn=rateNorm(g.name||'').trim(); if(nn===rateNorm(CAT_HR[cat]||cat)||/^ostal/.test(nn)||W.some(function(w){return rateNorm(w.name)===nn;})){ if(!found||true){ total+=parseFloat(g.amount)||0; } host=host||L; found=true; return false; } } return true; }); });
+        if(!found) return;
+        const sum=W.reduce(function(t,x){return t+x.amount;},0);
+        const target=cat==='Rezije'?100:total; // ukupni plan kategorije ostaje isti (Režije 100), ostatak = "Ostale ..."
+        host.arr.push.apply(host.arr,W);
+        const rest=Math.round((target-sum)*100)/100;
+        if(rest>0) host.arr.push({name:'Ostale '+(CAT_HR[cat]||cat).toLowerCase(),cat:cat,amount:rest});
+        ch=true;
+      });
+      return ch;
+    };
+    const pf={arr:parse(profileData.fixed_goals_json)}, pv={arr:parse(profileData.variable_goals_json)};
+    if(fix([pf,pv])){ profileData.fixed_goals_json=JSON.stringify(pf.arr); profileData.variable_goals_json=JSON.stringify(pv.arr); await saveProfileToSheet(profileData); }
+    for(let i=ci;i<12;i++){
+      const mp=await loadMonthPlan(i); if(!mp) continue;
+      const m2=Object.assign({},mp), f={arr:parse(mp.fix_json)}, v={arr:parse(mp.var_json)}, e={arr:parse(mp.exp_json)};
+      const L=[]; if(mp.fix_json) L.push(f); if(mp.var_json) L.push(v); if(mp.exp_json) L.push(e);
+      // exp_json je cjeloviti popis (sve kategorije) pa ga obradi zasebno
+      let ch=false; const main=L.filter(function(x){return x!==e;}); if(main.length) ch=fix(main)||ch; if(mp.exp_json) ch=fix([e])||ch;
+      if(!ch) continue;
+      if(mp.fix_json) m2.fix_json=JSON.stringify(f.arr); if(mp.var_json) m2.var_json=JSON.stringify(v.arr); if(mp.exp_json) m2.exp_json=JSON.stringify(e.arr);
+      await saveMonthPlan(i,m2);
+    }
+    try{ localStorage.setItem('mf_bp1','1'); }catch(e){}
+    try{ monthPlanCache={}; }catch(e){}
+    showToast('Stalni računi upisani u plan: sivo dok ne stignu ✓'); try{ loadPregled(); }catch(e){}
+  }catch(e){ console.warn('billsPlan1',e); }
+}
+async function utilCat1(){
+  if(!sheetId) return;
+  try{
+    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+    const have=new Set((meta.sheets||[]).map(function(x){ return x.properties.title; })); let n=0;
+    for(const m of MONTHS_HR){
+      if(!have.has(m)) continue;
+      const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!A57:N500')}`);
+      const data=[];
+      (res.values||[]).forEach(function(r,i){
+        if(!r||!r[1]||(r[8]||'')!=='Drugima') return;
+        if(/medimurje.?plin|zagrebacki holding|vodoopskrba i odvodnja/.test(rateNorm(r[11]||''))) data.push({range:`${m}!I${57+i}`,values:[['Rezije']]});
+      });
+      if(data.length){ await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})}); n+=data.length; }
+    }
+    try{ localStorage.setItem('mf_ut1','1'); }catch(e){}
+    if(n){ showToast('Plin/Holding/Vodoopskrba prebačeni u Režije: '+n+' '+stavke(n,'gen')+' ✓'); try{ rowsCacheClear(); _srchIdx=null; loadPregled(); }catch(e){} }
+  }catch(e){}
 }
 async function rezNames1(){
   if(!sheetId) return;
@@ -4038,6 +4102,17 @@ async function loadPregled(){
       const subText = _cy ? (over ? 'Fond u minusu: '+eur(_cy.spent-_cy.pool)+' (plan '+eur(planAmt)+' × '+_cy.n+' mj.)' : 'Fond: ostalo '+eur(_cy.pool-_cy.spent)+' (plan '+eur(planAmt)+' × '+_cy.n+' mj.)') : over ? '+'+eur(act-planAmt)+' iznad plana' : planAmt>0 ? 'od plana '+eur(planAmt) : 'bez plana';
       const entries = window._catEntries[cat] || [];
       const _pit = planItemsByCat[cat] || [];
+      let _pend=[], _pendSum=0;
+      if(viewMonthIdx>=new Date().getMonth() && ['Rezije','Software','Allianz','Tehnika'].indexOf(cat)>=0){
+        const _lab=rateNorm(CAT_HR[cat]||cat).trim(), _used=new Set();
+        const _its=_pit.filter(function(x){ const nn=rateNorm(x.n).trim(); return nn!==_lab && !/^ostal/.test(nn) && !/besplatno/.test(nn); }).sort(function(p,q){return q.a-p.a;});
+        const _tk=function(n){ return rateNorm(n).split(/[^a-z0-9]+/).filter(function(t){return t.length>=4;}); };
+        const _en=entries.map(function(e){ return {e:e,t:rateNorm((e.bilj||'')+' '+(e.naziv||''))}; });
+        const _m1=[]; // prvo po imenu, zatim po iznosu
+        _its.forEach(function(it){ const k=_tk(it.n); const hit=_en.find(function(x){ return !_used.has(x)&&k.some(function(t){ return x.t.indexOf(t)>=0; }); }); if(hit){ _used.add(hit); _m1.push(it); } });
+        _its.forEach(function(it){ if(_m1.indexOf(it)>=0) return; const tol=Math.max(0.5,it.a*0.15); const hit=_en.find(function(x){ return !_used.has(x)&&Math.abs(x.e.iznos-it.a)<=tol; }); if(hit){ _used.add(hit); _m1.push(it); } });
+        _pend=_its.filter(function(it){ return _m1.indexOf(it)<0; }); _pendSum=_pend.reduce(function(t,x){return t+x.a;},0);
+      }
       const planBreak = (_pit.length>1 || (_pit.length===1 && _pit[0].n.trim().toLowerCase()!==(CAT_HR[cat]||cat).toLowerCase())) ? `<div style="font-size:12px;font-weight:600;color:#7090b0;padding:2px 0 8px;line-height:1.5">Plan ${eur(planAmt)}: ${_pit.map(x=>x.n.replace(/</g,'&lt;')+' '+eur(x.a)).join(', ')}</div>` : '';
       const entriesHtml = entries.slice().sort((a,b)=>a.datum.localeCompare(b.datum)).map(e => `<div onclick="editCatEntry(${e.sheetRow})" style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;cursor:pointer;border-top:1px solid #f0f4ff;font-size:12px">
           <span style="color:#7090b0;flex-shrink:0;margin-right:8px">${e.datum}</span>
@@ -4052,7 +4127,7 @@ async function loadPregled(){
           <div style="flex:1;min-width:0">
             <div style="font-size:13px;font-weight:600;color:var(--color-text-primary,#1a1a2e)">${name}</div>
             <div style="height:3px;background:#e8edf8;border-radius:2px;margin:5px 0 3px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${over?'#ef4444':color};border-radius:2px;max-width:100%"></div></div>
-            <div style="font-size:11px;color:${over?'#ef4444':'#7090b0'}">${subText}</div>
+            <div style="font-size:11px;color:${over?'#ef4444':'#7090b0'}">${subText}${_pendSum>0?'<span style="opacity:.7"> · još planirano '+eur(_pendSum)+'</span>':''}</div>
           </div>
           <div style="text-align:right;flex-shrink:0;margin-right:4px">
             <div style="font-size:14px;font-weight:700;color:${over?'#ef4444':'var(--color-text-primary,#1a1a2e)'}">${eurIn(act)}</div>
@@ -4060,7 +4135,7 @@ async function loadPregled(){
           </div>
           <span class="cat-chev" style="color:#b0bec5;font-size:18px;transition:transform .2s;flex-shrink:0">⌄</span>
         </div>
-        <div style="display:none;padding:0 14px 10px">${planBreak}${entriesHtml}</div>
+        <div style="display:none;padding:0 14px 10px">${planBreak}${entriesHtml}${_pend.map(function(x){ return '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px dashed #d5dbe8;font-size:12px;opacity:.5"><span style="flex-shrink:0;margin-right:8px">🗓</span><span style="flex:1;min-width:0">'+x.n.replace(/</g,'&lt;')+' <small>planirano</small></span><span style="font-weight:600;flex-shrink:0;margin-left:8px">'+eur(x.a)+'</span></div>'; }).join('')}</div>
       </div>`;
     }).join('');
     clearPregledLoading();
@@ -4843,7 +4918,7 @@ function revFromZabaPages(pages,acc){
       acc.items.push({date:t.date,desc:short,amount:-t.amt,cat:'Uplaceno',on:true,type:'Zaba uplata',note:'Zaba: '+short,dup:false});
     } else {
       if(/PBZ\s*CARD/i.test(d)&&/izravn/i.test(d)){ acc.items.push({date:t.date,desc:'Plaćanje PBZ Visa kartice (stavke su u izvatku kartice)',amount:t.amt,cat:'Prijenos',on:true,type:'Prijenos',note:'Zaba: '+short,dup:false}); return; }
-      const cat=/Podizanje gotovog|Naknada|TROŠKOVI UČINJENI/i.test(d)?'Other':/transfer nac/i.test(d)?((Math.abs(Math.abs(+t.amt||0)-46)<0.01&&/danijela/i.test(rateNorm(d)))?'Tehnika':'Drugima'):keksCat(short,t.amt,revCat(short));
+      const cat=/Podizanje gotovog|Naknada|TROŠKOVI UČINJENI/i.test(d)?'Other':/transfer nac/i.test(d)?(/medimurje.?plin|zagrebacki holding|vodoopskrba i odvodnja/i.test(rateNorm(d))?'Rezije':(Math.abs(Math.abs(+t.amt||0)-46)<0.01&&/danijela/i.test(rateNorm(d)))?'Tehnika':'Drugima'):keksCat(short,t.amt,revCat(short));
       acc.items.push({date:t.date,desc:short,amount:t.amt,cat:cat,on:true,type:'Zaba',note:'Zaba: '+short,dup:false});
     }
   });
