@@ -2821,6 +2821,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_bp2')) setTimeout(function(){ billsPlan2(); },75000); }catch(e){}
   try{ if(!localStorage.getItem('mf_hf1')) setTimeout(function(){ healthFund1(); },90000); }catch(e){}
   try{ if(!localStorage.getItem('mf_az1')) setTimeout(function(){ allianzFund1(); },105000); }catch(e){}
+  setTimeout(async function(){ try{ if(!sheetId) return; const rr=(await getRows(sheetId,'Ciljevi','A2:H200')).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r&&x.r[0]; }); if(rr.length) await rateEnsurePlanned(rr); }catch(e){} },20000);
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
