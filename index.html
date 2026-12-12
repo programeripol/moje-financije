@@ -4470,7 +4470,7 @@ var REV_NEW=[
 function revCatOld(desc){ for(const [re,c] of REV_RULES){ if(re.test(desc)) return c; } return 'Other'; }
 function revCat(desc){ for(const [re,c] of REV_NEW){ if(re.test(desc)) return c; } return revCatOld(desc); }
 // Keks Pay: 46 € = rata za mamin mobitel (Tehnika), 16,99 € (Iskon) i 10,48 € (A1) = režije
-function keksCat(desc,amt,cat){ if(!/keks\s*pay/i.test(desc||'')) return cat; var a=Math.abs(+amt||0); if(Math.abs(a-46)<0.01) return 'Tehnika'; if(Math.abs(a-16.99)<0.01||Math.abs(a-10.48)<0.01) return 'Rezije'; if(Math.abs(a-0.70)<0.01||Math.abs(a-2.10)<0.01) return 'Prijevoz'; if(Math.abs(a-40)<0.005||Math.abs(a-17)<0.005) return 'Prijenos'; return cat; }
+function keksCat(desc,amt,cat){ if(!/keks\s*pay/i.test(desc||'')) return cat; var a=Math.abs(+amt||0); if(Math.abs(a-46)<0.01) return 'Tehnika'; if(Math.abs(a-16.99)<0.01||Math.abs(a-10.48)<0.01) return 'Rezije'; if(Math.abs(a-0.70)<0.01||Math.abs(a-2.10)<0.01) return 'Prijevoz'; return cat; }
 function revParseCSV(t){
   t=t.replace(/^﻿/,'');
   const rows=[]; let r=[], f='', q=false;
