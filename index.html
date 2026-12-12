@@ -2815,7 +2815,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rb1')) setTimeout(function(){ planRebalance1(); },48000); }catch(e){}
   try{ if(!localStorage.getItem('mf_mom3')) setTimeout(function(){ momFix1(); },12000); }catch(e){}
-  try{ if(!localStorage.getItem('mf_ut1')) setTimeout(function(){ utilCat1(); },18000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_ut2')) setTimeout(function(){ utilCat1(); },18000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rz1')) setTimeout(function(){ rezNames1(); },24000); }catch(e){}
   try{ if(!localStorage.getItem('mf_bp1')) setTimeout(function(){ billsPlan1(); },60000); }catch(e){}
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
@@ -3261,11 +3261,11 @@ async function utilCat1(){
       const data=[];
       (res.values||[]).forEach(function(r,i){
         if(!r||!r[1]||(r[8]||'')!=='Drugima') return;
-        if(/medimurje.?plin|zagrebacki holding|vodoopskrba i odvodnja/.test(rateNorm(r[11]||''))) data.push({range:`${m}!I${57+i}`,values:[['Rezije']]});
+        if(/hep elektra|medimurje.?plin|zagrebacki holding|vodoopskrba i odvodnja/.test(rateNorm(r[11]||''))) data.push({range:`${m}!I${57+i}`,values:[['Rezije']]});
       });
       if(data.length){ await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})}); n+=data.length; }
     }
-    try{ localStorage.setItem('mf_ut1','1'); }catch(e){}
+    try{ localStorage.setItem('mf_ut2','1'); }catch(e){}
     if(n){ showToast('Plin/Holding/Vodoopskrba prebačeni u Režije: '+n+' '+stavke(n,'gen')+' ✓'); try{ rowsCacheClear(); _srchIdx=null; loadPregled(); }catch(e){} }
   }catch(e){}
 }
@@ -4918,7 +4918,7 @@ function revFromZabaPages(pages,acc){
       acc.items.push({date:t.date,desc:short,amount:-t.amt,cat:'Uplaceno',on:true,type:'Zaba uplata',note:'Zaba: '+short,dup:false});
     } else {
       if(/PBZ\s*CARD/i.test(d)&&/izravn/i.test(d)){ acc.items.push({date:t.date,desc:'Plaćanje PBZ Visa kartice (stavke su u izvatku kartice)',amount:t.amt,cat:'Prijenos',on:true,type:'Prijenos',note:'Zaba: '+short,dup:false}); return; }
-      const cat=/Podizanje gotovog|Naknada|TROŠKOVI UČINJENI/i.test(d)?'Other':/transfer nac/i.test(d)?(/medimurje.?plin|zagrebacki holding|vodoopskrba i odvodnja/i.test(rateNorm(d))?'Rezije':(Math.abs(Math.abs(+t.amt||0)-46)<0.01&&/danijela/i.test(rateNorm(d)))?'Tehnika':'Drugima'):keksCat(short,t.amt,revCat(short));
+      const cat=/Podizanje gotovog|Naknada|TROŠKOVI UČINJENI/i.test(d)?'Other':/transfer nac/i.test(d)?(/hep elektra|medimurje.?plin|zagrebacki holding|vodoopskrba i odvodnja/i.test(rateNorm(d))?'Rezije':(Math.abs(Math.abs(+t.amt||0)-46)<0.01&&/danijela/i.test(rateNorm(d)))?'Tehnika':'Drugima'):keksCat(short,t.amt,revCat(short));
       acc.items.push({date:t.date,desc:short,amount:t.amt,cat:cat,on:true,type:'Zaba',note:'Zaba: '+short,dup:false});
     }
   });
