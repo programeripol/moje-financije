@@ -34,7 +34,7 @@ body{font-family:'Poppins',sans-serif;background:var(--th-bg);min-height:100vh;c
 
 /* ── HEADER ── */
 #header{display:none!important}
-#floating-actions{position:fixed;top:calc(env(safe-area-inset-top,0px) + 50px);right:12px;z-index:110;display:none;align-items:center;gap:6px;padding:10px 0}
+#floating-actions{position:fixed;top:calc(env(safe-area-inset-top,0px) + 5px);right:12px;z-index:110;display:none;align-items:center;gap:6px;padding:10px 0}
 #user-row{display:flex;align-items:center;gap:8px}
 #user-avatar{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.4)}
 #user-name{font-size:12px;color:rgba(255,255,255,.9);max-width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -51,7 +51,7 @@ body{font-family:'Poppins',sans-serif;background:var(--th-bg);min-height:100vh;c
 
 /* ── SCREENS ── */
 .screen{display:none;max-width:600px;margin:0 auto;padding:16px 16px 20px}
-#s-skener,#s-pregled,#s-ciljevi,#s-profil{padding-top:calc(env(safe-area-inset-top,0px) + 66px)}
+#s-skener,#s-pregled,#s-ciljevi,#s-profil{padding-top:calc(env(safe-area-inset-top,0px) + 21px)}
 .screen.active{display:block}
 
 /* ── LOGIN ── */
@@ -393,7 +393,7 @@ hr.divider{border:none;border-top:1px solid var(--th-bg);margin:14px 0}
 [data-theme="yellow"] .card-title,[data-theme="yellow"] .month-nav-label,[data-theme="yellow"] .month-nav-btn{color:#9a6f00}
 /* ── TEME: Dopamin decor (soba: žuti zid, pruge, tamnoplava, zelena, lavanda; svaka stranica drugačija) ── */
 [data-theme="dopamin"]{--th1:#f58a3c;--th1r:245,138,60;--th2:#e4572e;--th-bg:#f9d548;--th-text:#2a3c8f;--th-card:#fbf1de;--th-surface:#fbf1de;--dp-yellow:#f9d548;--dp-orange:#f58a3c;--dp-salmon:#f7b4a3;--dp-navy:#2a3c8f;--dp-green:#2fb36b;--dp-lav:#a99be8;--dp-cream:#fbf1de;--dp-terra:#e4572e;--pg-btn:#2a3c8f;--pg-btn-ink:#fbf1de;
- --sk-top:max(calc(env(safe-area-inset-top,0px) + 58px),90px);
+ --sk-top:max(calc(env(safe-area-inset-top,0px) + 13px),45px);
  --pg-bg:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 50'%3E%3Cpath d='M0 0V8A29 20 0 0 0 58 8A29 20 0 0 0 116 8V0Z' fill='%23f9d548'/%3E%3C/svg%3E") 0 calc(var(--sk-top) + 183px)/116px 50px repeat-x,linear-gradient(#f9d548 0 calc(var(--sk-top) + 184px),transparent 0),repeating-linear-gradient(90deg,#ff9fb5 0 58px,#f2653a 58px 116px)}
 [data-theme="dopamin"] body{font-family:'Baloo 2','Poppins',sans-serif;background:var(--pg-bg);background-color:var(--pg-c,#f9d548)}
 [data-theme="dopamin"][data-tab="skener"] body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:58vh;z-index:-1;pointer-events:none;background:repeating-linear-gradient(90deg,#ff9fb5 0 58px,#f2653a 58px 116px)}
