@@ -1859,7 +1859,7 @@ function fmtDateHR(iso){
   const [y,m,d] = iso.split('-');
   return d ? d.replace(/^0/,'')+'.'+m.replace(/^0/,'')+'.'+y+'.' : iso;
 }
-function rataInfo(b,amt,mi){ var m=/rata\s*(\d+)\s*\/\s*(\d+)/i.exec(b||''); if(!m) return null; var k=+m[1],N=+m[2],rem=Math.max(0,N-k), last=''; if(rem&&mi>=0){ var t=mi+rem; last=' · zadnja rata: '+MONTHS_HR[t%12].toLowerCase()+' '+(new Date().getFullYear()+Math.floor(t/12))+'.'; } return {k:k,N:N,rem:rem,txt:'rata '+k+'/'+N+' · '+(rem?'ostalo još '+rem+(rem===1?' rata':(rem<5?' rate':' rata'))+(amt>0?' ('+rem+' × '+eur(amt)+')':'')+last:'zadnja rata')}; }
+function rataInfo(b,amt,mi,yr){ var m=/rata\s*(\d+)\s*\/\s*(\d+)/i.exec(b||''); if(!m) return null; var k=+m[1],N=+m[2],rem=Math.max(0,N-k), last=''; if(rem&&mi>=0){ var t=mi+rem; last=' · zadnja rata: '+MONTHS_HR[t%12].toLowerCase()+' '+((yr||new Date().getFullYear())+Math.floor(t/12))+'.'; } return {k:k,N:N,rem:rem,txt:'rata '+k+'/'+N+' · '+(rem?'ostalo još '+rem+(rem===1?' rata':(rem<5?' rate':' rata'))+(amt>0?' ('+rem+' × '+eur(amt)+')':'')+last:'zadnja rata')}; }
 function eurIn(n,col){ const x=parseFloat(n||0); return x<0?'<span style="color:'+(col||'#16a34a')+'">+'+eur(-x)+'</span>':eur(x); }
 function eur(n){ const x=parseFloat(n||0); const parts=x.toFixed(2).split('.'); parts[0]=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.'); return parts.join(',') + ' €'; }
 function fmtAmtBlur(inp){const raw=inp.value.replace(/[^0-9,]/g,'').replace(',','.');const n=parseFloat(raw)||0;inp.value=n?eur(n):'';}
@@ -3280,7 +3280,16 @@ async function saveMonthPlan(idx, data){
 
 async function calcAutoPrenostalo(monthIdx){
   // Prenos = prošli mj preostalo (income - spending). prošli mj već nosi sve ranije.
-  if(monthIdx <= 0) return 0;
+  if(monthIdx <= 0){
+    try{
+      const psid = await yearFind(curYear()-1); if(!psid) return 0;
+      const rows = await getRows(psid, 'Prosinac', 'A57:N500');
+      const en = rows.filter(r=>r[1]);
+      const sp = en.reduce((s,r)=>s+((r[8]==='Prihod'||r[8]==='Prijenos')?0:(parseFloat(r[5])||0)), 0);
+      const rc = en.reduce((s,r)=>s+((r[8]==='Prihod')?(parseFloat(r[5])||0):0), 0);
+      return (rc>0?rc:totalIncome()) - sp;
+    }catch(e){ return 0; }
+  }
   const prevIdx = monthIdx - 1;
   const prevName = MONTHS_HR[prevIdx];
   try{
@@ -3340,8 +3349,10 @@ function renderMonthNav(){
 
   const prev = document.getElementById('prev-month-btn');
   const next = document.getElementById('next-month-btn');
-  if(prev) prev.disabled = (viewMonthIdx === 0);
-  if(next) next.disabled = (viewMonthIdx >= 11);
+  const _ys=_yrYears||[];
+  if(prev) prev.disabled = (viewMonthIdx === 0 && _ys.indexOf(curYear()-1)<0);
+  if(next) next.disabled = (viewMonthIdx >= 11 && _ys.indexOf(curYear()+1)<0);
+  if(!_yrYears&&!window._yrYearsBusy){ window._yrYearsBusy=1; try{ yrYears().then(function(){ renderMonthNav(); }).catch(function(){}); }catch(e){} }
   const ht = document.getElementById('header-title');
   // naslov ostaje 'Pregled' — ne gazimo ga s nazivom mjeseca (mjesec se vidi u navigatoru)
 }
@@ -3349,7 +3360,7 @@ function renderMonthNav(){
 function changeViewMonth(delta){
   const curIdx = new Date().getMonth();
   const newIdx = viewMonthIdx + delta;
-  if(newIdx < 0 || newIdx > 11) return;
+  if(newIdx < 0 || newIdx > 11){ try{ ymOpen(curYear()+(newIdx<0?-1:1), newIdx<0?11:0); }catch(e){} return; }
   viewMonthIdx = newIdx;
   reloadMonthTotals();
   // Zatvori plan panel i resetiraj sadržaj
@@ -3971,7 +3982,8 @@ function rateSummaryHtml(rows){
   var n=Math.min(maxRem+1,7), d0=new Date(); d0.setDate(1), cal='';
   for(var i=0;i<n;i++){
     var d=new Date(d0.getFullYear(),d0.getMonth()+i,1), sum=0, cnt=0, det='';
-    L.forEach(function(x){ var rm=parseInt(x.r[5])||0, j=i-rateStmOff(x.r[6]); if(j>=0&&rm>j){ var am=parseFloat(x.r[4])||0; sum+=am; cnt++; var pd=rateParseDesc(x.r[6]); det+='<div class="rt-d"><span>'+String(x.r[0]||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span><span>'+(pd?'rata '+(pd.N-rm+1+j)+'/'+pd.N:'')+'</span><b>'+eur(am)+'</b></div>'; } });
+    L.forEach(function(x){ var rm=parseInt(x.r[5])||0, j=i-rateStmOff(x.r[6]); if(i===0&&rateStmOff(x.r[6])===1&&new Date().getDate()<=14){ var pd0=rateParseDesc(x.r[6]), k0=pd0?pd0.N-rm:0; if(pd0&&k0>=1){ var am0=parseFloat(x.r[4])||0; sum+=am0; cnt++; det+='<div class="rt-d"><span>'+String(x.r[0]||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span><span>rata '+k0+'/'+pd0.N+' · izdano 4., dospijeva 14.</span><b>'+eur(am0)+'</b></div>'; } }
+    if(j>=0&&rm>j){ var am=parseFloat(x.r[4])||0; sum+=am; cnt++; var pd=rateParseDesc(x.r[6]); det+='<div class="rt-d"><span>'+String(x.r[0]||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span><span>'+(pd?'rata '+(pd.N-rm+1+j)+'/'+pd.N:'')+'</span><b>'+eur(am)+'</b></div>'; } });
     if(!cnt) continue;
     cal+='<div class="rt-mw"><div class="rt-m" onclick="this.parentNode.classList.toggle(\'open\')"><span>'+MONTHS_SHORT_HR[d.getMonth()]+' '+d.getFullYear()+'</span><span>'+cnt+(cnt===1?' rata':' rate')+'</span><b>'+eur(sum)+'</b><svg class="rt-ch" width="12" height="8" viewBox="0 0 14 9" fill="none"><path d="M1 1L7 7L13 1" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="rt-det">'+det+'</div></div>';
   }
@@ -6617,6 +6629,47 @@ async function yearPrepare(y){
   showSaveOverlay('Pripremam '+y+'...');
   try{ await yearCreate(y); _ratePlanSig=''; hideSaveOverlay(); showToast('Tablica za '+y+'. je spremna ✓'); try{ yrOpen(y); }catch(e){} }
   catch(e){ hideSaveOverlay(); showToast('Nije uspjelo: '+String(e.message||e).slice(0,80),5000,'err'); }
+}
+</script>
+<script>
+// ── MJESEC IZ DRUGE GODINE (samo pregled) ──
+var _ym={y:0,i:0};
+async function ymOpen(y,i){
+  _ym={y:y,i:i};
+  document.getElementById('yr-modal').classList.add('open');
+  document.getElementById('yr-title').textContent=MONTHS_HR[i]+' '+y+'.';
+  if(!_yrYears){ try{ await yrYears(); }catch(e){} }
+  var ys=_yrYears||[], pi=i-1, py=y, ni=i+1, ny=y;
+  if(pi<0){ pi=11; py=y-1; } if(ni>11){ ni=0; ny=y+1; }
+  var hasP=ys.indexOf(py)>=0, hasN=ys.indexOf(ny)>=0;
+  document.getElementById('yr-tabs').innerHTML=
+    '<button class="cd-chip"'+(hasP?'':' disabled')+' onclick="ymOpen('+py+','+pi+')">‹ '+MONTHS_HR[pi]+'</button>'+
+    '<button class="cd-chip"'+(hasN?'':' disabled')+' onclick="ymOpen('+ny+','+ni+')">'+MONTHS_HR[ni]+' ›</button>'+
+    '<button class="cd-chip" onclick="yrOpen('+y+')">Godina '+y+'.</button>'+
+    '<button class="cd-chip" onclick="yrClose()">Natrag u Pregled</button>';
+  var body=document.getElementById('yr-body');
+  body.innerHTML='<div style="padding:40px 10px;text-align:center;font-weight:700;color:#5a584f">Učitavam…</div>';
+  var sid=(y===curYear())?sheetId:await yearFind(y);
+  if(!sid){ body.innerHTML='<div style="padding:40px 10px;text-align:center;font-weight:700;color:#5a584f">Nema tablice za '+y+'.</div>'; return; }
+  var rows=[]; try{ rows=await getRows(sid,MONTHS_HR[i],'A57:N500'); }catch(e){}
+  var inc=0,sp=0,cats={},list={};
+  rows.forEach(function(r){
+    if(!r[1]) return;
+    var cat=(r[8]==='Fuel'?'Gorivo':r[8])||'Other', a=parseFloat(r[5])||0;
+    if(cat==='Prijenos') return;
+    if(cat==='Prihod'){ inc+=a; return; }
+    sp+=a; cats[cat]=(cats[cat]||0)+a; (list[cat]=list[cat]||[]).push({d:r[1],t:String(r[11]||r[3]||'').trim(),a:a});
+  });
+  var ks=Object.keys(cats).sort(function(a,b){ return cats[b]-cats[a]; }), esc=function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
+  var h='<div class="yr-tiles"><div class="yr-tile" style="--c:#6b8046"><small>Prihod</small><strong>'+eur(inc)+'</strong></div><div class="yr-tile" style="--c:#e8527f"><small>Potrošeno</small><strong>'+eur(sp)+'</strong></div><div class="yr-tile" style="--c:#3f9be0"><small>Višak</small><strong>'+eur(inc-sp)+'</strong></div></div>'+
+    '<p style="margin:4px 4px 10px;font-size:12px;font-weight:700;color:#7a7a6e">Samo pregled. Za uređivanje otvori mjesec u Pregledu.</p>';
+  if(!ks.length) h+='<div class="yr-card" style="--c:#94a3b8"><h3>Nema unosa</h3><p>U ovom mjesecu još nema stavki.</p></div>';
+  ks.forEach(function(k){
+    var cc=CAT_COLORS[k]||'#94a3b8';
+    h+='<details class="yr-card" style="--c:'+cc+'"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-weight:800"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+cc+';margin-right:8px"></i>'+esc(CAT_HR[k]||k)+'</span><span>'+eur(cats[k])+'</span></summary><div style="margin-top:8px">'+
+      list[k].map(function(e){ var ri=rataInfo(e.t,e.a,i,y), nm=esc(e.t.replace(/\s*\(rata\s*\d+\s*\/\s*\d+[^)]*\)/ig,'')); return '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #0001;font-weight:600"><span style="min-width:0"><span style="color:#7a7a6e">'+esc(e.d)+'</span> '+nm+(ri?'<small style="display:block;font-size:11px;font-weight:700;color:var(--th1)">'+esc(ri.txt)+'</small>':'')+'</span><b>'+eur(e.a)+'</b></div>'; }).join('')+'</div></details>';
+  });
+  body.innerHTML=h;
 }
 </script>
 <div id="yr-modal">
