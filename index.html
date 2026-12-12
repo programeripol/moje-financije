@@ -119,6 +119,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--th1);bac
 /* ── SPLASH SCREEN ── */
 #splash{position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;animation:splashAuto .5s 2.5s forwards}
 #splash.hide{animation:splashAuto .4s 0s forwards}
+html:has(#splash),html:has(#splash) body{background:#fff!important}
+html:has(#splash) body::before,html:has(#splash) body::after{display:none!important}
 .splash-logo{width:140px;height:140px;border-radius:32px;object-fit:contain;margin-bottom:24px;animation:splashPop .5s cubic-bezier(.175,.885,.32,1.275) both}
 .splash-title{font-size:26px;font-weight:700;color:#111;letter-spacing:.01em;margin-bottom:8px;text-align:center;animation:splashFade .6s .2s both}
 
