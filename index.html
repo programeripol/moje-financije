@@ -3896,7 +3896,7 @@ async function loadPregled(){
     const _allSortedCats = Array.from(_allCatKeys).map(c=>[c,actual[c]||0]).sort((a,b)=>b[1]!==a[1]?b[1]-a[1]:(planByCategory[b[0]]||0)-(planByCategory[a[0]]||0));
     // Fond (neiskorišteno se prenosi): Ljubimci — plan × mjeseci od siječnja minus potrošeno od siječnja do ovog mjeseca
     const _carry = {};
-    for(const _cc of ['Pets']){
+    for(const _cc of ['Pets','Dom']){
       const _pa = planByCategory[_cc] || 0; if(!(_pa>0)) continue;
       try{
         let _sp = 0;
