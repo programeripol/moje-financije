@@ -6023,7 +6023,7 @@ function syncAmtDisplay(inp){
     </select>
       <div class="csel" id="csel-edit-cat" data-sel="edit-cat" onclick="cselToggle(this)">
         <span id="csel-edit-cat-val">Odaberi kategoriju</span><span class="csel-arr"><svg width="14" height="9" viewBox="0 0 14 9" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 1L7 7L13 1" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <ul class="csel-opts">
+        <ul class="csel-opts" onclick="event.stopPropagation()">
           <li class="csel-grp">Stanovanje</li>
           <li data-v="Stanarina" onclick="cselPick(this,'Stanarina','Stanarina')">Stanarina</li>
           <li data-v="Rezije" onclick="cselPick(this,'Rezije','Režije')">Režije</li>
