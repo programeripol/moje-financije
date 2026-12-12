@@ -2814,7 +2814,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_keks2')) setTimeout(function(){ keksFix('mf_keks2',false); },30000); }catch(e){}
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rb1')) setTimeout(function(){ planRebalance1(); },48000); }catch(e){}
-  try{ if(!localStorage.getItem('mf_mom1')) setTimeout(function(){ momFix1(); },51000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_mom2')) setTimeout(function(){ momFix1(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
@@ -3218,12 +3218,12 @@ async function momFix1(){
         if((r[8]||'')!=='Drugima') return;
         if(Math.abs((parseFloat(r[5])||0)-46)>=0.01) return;
         const t=rateNorm(String(r[11]||'')+' '+String(r[3]||''));
-        if(!/danijela\s+buzan|keks/.test(t)) return;
+        if(!/danijela\s*buz|keks/.test(t)) return;
         data.push({range:`${m}!I${57+i}`,values:[['Tehnika']]});
       });
       if(data.length){ await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})}); n+=data.length; }
     }
-    try{ localStorage.setItem('mf_mom1','1'); }catch(e){}
+    try{ localStorage.setItem('mf_mom2','1'); }catch(e){}
     if(n){ showToast('Rata za mamin mobitel (46 €) prebačena u Tehniku: '+n+' '+stavke(n,'gen')+' ✓'); try{ rowsCacheClear(); loadPregled(); }catch(e){} }
   }catch(e){}
 }
@@ -4820,7 +4820,7 @@ function revFromZabaPages(pages,acc){
       acc.items.push({date:t.date,desc:short,amount:-t.amt,cat:'Uplaceno',on:true,type:'Zaba uplata',note:'Zaba: '+short,dup:false});
     } else {
       if(/PBZ\s*CARD/i.test(d)&&/izravn/i.test(d)){ acc.items.push({date:t.date,desc:'Plaćanje PBZ Visa kartice (stavke su u izvatku kartice)',amount:t.amt,cat:'Prijenos',on:true,type:'Prijenos',note:'Zaba: '+short,dup:false}); return; }
-      const cat=/Podizanje gotovog|Naknada|TROŠKOVI UČINJENI/i.test(d)?'Other':/transfer nac/i.test(d)?((Math.abs(Math.abs(+t.amt||0)-46)<0.01&&/danijela\s+buzan/i.test(rateNorm(d)))?'Tehnika':'Drugima'):keksCat(short,t.amt,revCat(short));
+      const cat=/Podizanje gotovog|Naknada|TROŠKOVI UČINJENI/i.test(d)?'Other':/transfer nac/i.test(d)?((Math.abs(Math.abs(+t.amt||0)-46)<0.01&&/danijela\s*buz/i.test(rateNorm(d)))?'Tehnika':'Drugima'):keksCat(short,t.amt,revCat(short));
       acc.items.push({date:t.date,desc:short,amount:t.amt,cat:cat,on:true,type:'Zaba',note:'Zaba: '+short,dup:false});
     }
   });
