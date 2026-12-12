@@ -3835,13 +3835,25 @@ async function loadPregled(){
     // Category cards with expandable entries
     const _allCatKeys = new Set([...Object.keys(actual), ...Object.keys(planByCategory)]);
     const _allSortedCats = Array.from(_allCatKeys).map(c=>[c,actual[c]||0]).sort((a,b)=>b[1]!==a[1]?b[1]-a[1]:(planByCategory[b[0]]||0)-(planByCategory[a[0]]||0));
+    // Fond (neiskorišteno se prenosi): Ljubimci — plan × mjeseci od siječnja minus potrošeno od siječnja do ovog mjeseca
+    const _carry = {};
+    for(const _cc of ['Pets']){
+      const _pa = planByCategory[_cc] || 0; if(!(_pa>0)) continue;
+      try{
+        let _sp = 0;
+        const _rs = await Promise.all(MONTHS_HR.slice(0,viewMonthIdx+1).map(function(mm,ii){ return ii===viewMonthIdx ? Promise.resolve(rows) : getRows(sheetId,mm,'A57:N500').catch(function(){return null;}); }));
+        _rs.forEach(function(rr){ (rr||[]).forEach(function(r){ if(r&&r[1]&&r[8]===_cc) _sp += parseFloat(r[5])||0; }); });
+        _carry[_cc] = {pool:_pa*(viewMonthIdx+1), spent:_sp, n:viewMonthIdx+1};
+      }catch(e){}
+    }
     const catCards = _allSortedCats.map(([cat, act]) => {
       const planAmt = planByCategory[cat] || 0;
-      const pct = planAmt > 0 ? Math.min(100,(act/planAmt)*100) : 100;
-      const over = planAmt > 0 && act > planAmt;
+      const pct = _carry[cat] ? Math.min(100,(_carry[cat].spent/_carry[cat].pool)*100) : (planAmt > 0 ? Math.min(100,(act/planAmt)*100) : 100);
+      const _cy = _carry[cat];
+      const over = _cy ? (_cy.spent > _cy.pool) : (planAmt > 0 && act > planAmt);
       const color = CAT_COLORS[cat]||'#94a3b8';
       const name = (CAT_HR[cat]||cat).replace(/</g,'&lt;');
-      const subText = over ? '+'+eur(act-planAmt)+' iznad plana' : planAmt>0 ? 'od plana '+eur(planAmt) : 'bez plana';
+      const subText = _cy ? (over ? 'Fond u minusu: '+eur(_cy.spent-_cy.pool)+' (plan '+eur(planAmt)+' × '+_cy.n+' mj.)' : 'Fond: ostalo '+eur(_cy.pool-_cy.spent)+' (plan '+eur(planAmt)+' × '+_cy.n+' mj.)') : over ? '+'+eur(act-planAmt)+' iznad plana' : planAmt>0 ? 'od plana '+eur(planAmt) : 'bez plana';
       const entries = window._catEntries[cat] || [];
       const _pit = planItemsByCat[cat] || [];
       const planBreak = (_pit.length>1 || (_pit.length===1 && _pit[0].n.trim().toLowerCase()!==(CAT_HR[cat]||cat).toLowerCase())) ? `<div style="font-size:12px;font-weight:600;color:#7090b0;padding:2px 0 8px;line-height:1.5">Plan ${eur(planAmt)}: ${_pit.map(x=>x.n.replace(/</g,'&lt;')+' '+eur(x.a)).join(', ')}</div>` : '';
