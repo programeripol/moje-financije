@@ -3154,7 +3154,7 @@ async function allianzFund1(){
 async function healthMerge1(){
   try{
     if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
-    const A={name:'Allianz zdravstveno osiguranje (godišnje ~96 €)',cat:'Zdravlje',amount:8}, B={name:'Ostalo zdravlje (ljekarna, pregledi)',cat:'Zdravlje',amount:10};
+    const A={name:'Allianz zdravstveno osiguranje (godišnje 92 €)',cat:'Zdravlje',amount:7.67}, B={name:'Ostalo zdravlje (ljekarna, pregledi)',cat:'Zdravlje',amount:10};
     const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
     const cat=function(g){ try{ return planCat(g); }catch(e){ return ''; } };
     const fx=function(arr,add){ const r=(arr||[]).filter(function(g){ const c=cat(g); return !(g&&(c==='Zdravlje'||c==='Allianz')&&!/canva/i.test(g.name||'')); }); if(add){ r.push(Object.assign({},A)); r.push(Object.assign({},B)); } return r; };
@@ -3181,7 +3181,7 @@ async function healthMerge1(){
     }
     try{ localStorage.setItem('mf_hm1','1'); }catch(e){}
     try{ monthPlanCache={}; rowsCacheClear(); _srchIdx=null; }catch(e){}
-    showToast('Zdravlje: Allianz 8 € + ostalo 10 € mjesečno, stavke Allianza prebačene ('+n+') ✓'); try{ loadPregled(); }catch(e){}
+    showToast('Zdravlje: Allianz 7,67 € + ostalo 10 € mjesečno, stavke Allianza prebačene ('+n+') ✓'); try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('healthMerge1',e); }
 }
 async function healthFund1(){
