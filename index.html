@@ -2811,6 +2811,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_keks1')) setTimeout(function(){ keksFix('mf_keks1',true); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_keks2')) setTimeout(function(){ keksFix('mf_keks2',false); },30000); }catch(e){}
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
   try{ if(!localStorage.getItem('mf_nb1')) setTimeout(function(){ nextbikeFix(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_car6')) setTimeout(function(){ carFix(); },16000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ins1')) setTimeout(function(){ insFix(); },9000); }catch(e){}
@@ -3066,6 +3067,26 @@ async function dupFix2(){
     }
     try{ localStorage.setItem('mf_dup2','1'); }catch(e){}
     if(n){ showToast('Spojeno duplih računa: '+n+' ✓'); try{ loadPregled(); }catch(e){} }
+  }catch(e){}
+}
+async function planBarkibu1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    let fx=[]; try{ fx=JSON.parse(profileData.fixed_goals_json||'[]')||[]; }catch(e){ fx=[]; }
+    const all=[].concat(fx); try{ all.push.apply(all,JSON.parse(profileData.variable_goals_json||'[]')||[]); }catch(e){}
+    let changed=false;
+    if(!all.some(function(g){ return /barkibu/i.test((g&&g.name)||''); })){
+      fx.push({name:'Barkibu osiguranje',cat:'Pets',amount:20}); profileData.fixed_goals_json=JSON.stringify(fx); await saveProfileToSheet(profileData); changed=true;
+    }
+    const ci=new Date().getMonth();
+    try{
+      const mp=await loadMonthPlan(ci);
+      if(mp&&mp.exp_json){ let ex=JSON.parse(mp.exp_json)||[];
+        if(!ex.some(function(g){ return /barkibu/i.test((g&&g.name)||''); })){ ex.push({name:'Barkibu osiguranje',cat:'Pets',amount:20}); await saveMonthPlan(ci,Object.assign({},mp,{exp_json:JSON.stringify(ex)})); changed=true; try{ monthPlanCache[monthKey(ci)]=undefined; }catch(e){} }
+      }
+    }catch(e){}
+    try{ localStorage.setItem('mf_bk1','1'); }catch(e){}
+    if(changed){ showToast('Barkibu osiguranje (20 €/mj.) dodano u plan, Ljubimci ✓'); try{ loadPregled(); }catch(e){} }
   }catch(e){}
 }
 async function keksGroup1(){
