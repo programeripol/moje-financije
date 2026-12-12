@@ -2817,6 +2817,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_mom3')) setTimeout(function(){ momFix1(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ut2')) setTimeout(function(){ utilCat1(); },18000); }catch(e){}
   try{ if(!localStorage.getItem('mf_rz1')) setTimeout(function(){ rezNames1(); },24000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_bk2')) setTimeout(function(){ petsCat1(); },28000); }catch(e){}
   try{ if(!localStorage.getItem('mf_bp1')) setTimeout(function(){ billsPlan1(); },60000); }catch(e){}
   try{ if(!localStorage.getItem('mf_bp2')) setTimeout(function(){ billsPlan2(); },75000); }catch(e){}
   try{ if(!localStorage.getItem('mf_hf1')) setTimeout(function(){ healthFund1(); },90000); }catch(e){}
@@ -3361,6 +3362,25 @@ async function billsPlan2(){
     try{ monthPlanCache={}; }catch(e){}
     showToast('Režije u planu: duplikati spojeni, dodana struja (HEP) ✓'); try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('billsPlan2',e); }
+}
+async function petsCat1(){
+  if(!sheetId) return;
+  try{
+    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+    const have=new Set((meta.sheets||[]).map(function(x){ return x.properties.title; })); let n=0;
+    for(const m of MONTHS_HR){
+      if(!have.has(m)) continue;
+      const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!A57:N500')}`);
+      const data=[];
+      (res.values||[]).forEach(function(r,i){
+        if(!r||!r[1]||['Other','Drugima'].indexOf(r[8]||'Other')<0) return;
+        if(/barkibu|wagging\s*rights/.test(rateNorm(r[11]||''))) data.push({range:`${m}!I${57+i}`,values:[['Pets']]});
+      });
+      if(data.length){ await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})}); n+=data.length; }
+    }
+    try{ localStorage.setItem('mf_bk2','1'); }catch(e){}
+    if(n){ showToast('Barkibu i oprema za ljubimce prebačeni u Ljubimce: '+n+' '+stavke(n,'gen')+' ✓'); try{ rowsCacheClear(); _srchIdx=null; loadPregled(); }catch(e){} }
+  }catch(e){}
 }
 async function rezNames1(){
   if(!sheetId) return;
@@ -4842,7 +4862,7 @@ var REV_RULES=[
 // pravila dodana naknadno (provjeravaju se prva); REV_RULES su osnovna
 var REV_NEW=[
  [/zagreba[cč]ki\s+holding|zajedni[cč]ka\s+pri[cč]uva|pri[cč]uva/i,'Rezije'],
- [/hop\s+slobo/i,'Pets'],
+ [/hop\s+slobo|barkibu|wagging\s*rights/i,'Pets'],
  [/ukvi|etamob/i,'Putovanje'],
  [/keba[bp]/i,'Food'],
  [/notino/i,'Beauty'],
