@@ -2820,6 +2820,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_bp1')) setTimeout(function(){ billsPlan1(); },60000); }catch(e){}
   try{ if(!localStorage.getItem('mf_bp2')) setTimeout(function(){ billsPlan2(); },75000); }catch(e){}
   try{ if(!localStorage.getItem('mf_hf1')) setTimeout(function(){ healthFund1(); },90000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_az1')) setTimeout(function(){ allianzFund1(); },105000); }catch(e){}
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
@@ -3123,6 +3124,29 @@ async function petsPlan26(){
     showToast('Plan za Ljubimce 200 €/mj. (hrana 100, oprema 30, osiguranje 20, veterinar 50) postavljen za sve mjesece ✓');
     try{ monthPlanCache={}; }catch(e){} try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('petsPlan26',e); }
+}
+async function allianzFund1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    const Z={name:'Osiguranje Allianz (godišnje ~96 €)',cat:'Allianz',amount:8};
+    const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
+    const cat=function(g){ try{ return planCat(g); }catch(e){ return ''; } };
+    const fx=function(arr,add){ const r=(arr||[]).filter(function(g){ return !(g&&cat(g)==='Allianz'&&!/canva/i.test(g.name||'')); }); if(add) r.push(Object.assign({},Z)); return r; };
+    profileData.fixed_goals_json=JSON.stringify(fx(parse(profileData.fixed_goals_json),false));
+    profileData.variable_goals_json=JSON.stringify(fx(parse(profileData.variable_goals_json),true));
+    await saveProfileToSheet(profileData);
+    for(let i=new Date().getMonth();i<12;i++){
+      const mp=await loadMonthPlan(i); if(!mp) continue;
+      const nm=Object.assign({},mp); let ch=false;
+      if(mp.fix_json){ nm.fix_json=JSON.stringify(fx(parse(mp.fix_json),false)); ch=true; }
+      if(mp.var_json){ nm.var_json=JSON.stringify(fx(parse(mp.var_json),true)); ch=true; }
+      if(mp.exp_json){ nm.exp_json=JSON.stringify(fx(parse(mp.exp_json),true)); ch=true; }
+      if(ch) await saveMonthPlan(i,nm);
+    }
+    try{ localStorage.setItem('mf_az1','1'); }catch(e){}
+    try{ monthPlanCache={}; }catch(e){}
+    showToast('Osiguranje (Allianz): fond 8 €/mj. za godišnji račun ✓'); try{ loadPregled(); }catch(e){}
+  }catch(e){ console.warn('allianzFund1',e); }
 }
 async function healthFund1(){
   try{
@@ -4151,7 +4175,7 @@ async function loadPregled(){
     const _allSortedCats = Array.from(_allCatKeys).map(c=>[c,actual[c]||0]).sort((a,b)=>b[1]!==a[1]?b[1]-a[1]:(planByCategory[b[0]]||0)-(planByCategory[a[0]]||0));
     // Fond (neiskorišteno se prenosi): Ljubimci — plan × mjeseci od siječnja minus potrošeno od siječnja do ovog mjeseca
     const _carry = {};
-    for(const _cc of ['Pets','Dom','Zdravlje']){
+    for(const _cc of ['Pets','Dom','Zdravlje','Allianz']){
       const _pa = planByCategory[_cc] || 0; if(!(_pa>0)) continue;
       try{
         let _sp = 0;
@@ -4204,7 +4228,7 @@ async function loadPregled(){
           </div>
           <span class="cat-chev" style="color:#b0bec5;font-size:18px;transition:transform .2s;flex-shrink:0">⌄</span>
         </div>
-        <div style="display:none;padding:0 14px 10px">${viewMonthIdx>=new Date().getMonth()&&['Pets','Dom','Debt'].indexOf(cat)<0?'':planBreak}${entriesHtml}${_pend.map(function(x){ return '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px dashed #d5dbe8;font-size:12px;opacity:.5"><span style="flex-shrink:0;margin-right:8px">🗓</span><span style="flex:1;min-width:0">'+x.n.replace(/</g,'&lt;')+' <small>planirano</small></span><span style="font-weight:600;flex-shrink:0;margin-left:8px">'+eur(x.a)+'</span></div>'; }).join('')}</div>
+        <div style="display:none;padding:0 14px 10px">${viewMonthIdx>=new Date().getMonth()&&['Pets','Dom','Debt','Zdravlje','Allianz'].indexOf(cat)<0?'':planBreak}${entriesHtml}${_pend.map(function(x){ return '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px dashed #d5dbe8;font-size:12px;opacity:.5"><span style="flex-shrink:0;margin-right:8px">🗓</span><span style="flex:1;min-width:0">'+x.n.replace(/</g,'&lt;')+' <small>planirano</small></span><span style="font-weight:600;flex-shrink:0;margin-left:8px">'+eur(x.a)+'</span></div>'; }).join('')}</div>
       </div>`;
     }).join('');
     clearPregledLoading();
