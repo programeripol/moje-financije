@@ -6894,7 +6894,7 @@ async function yrLoad(y){
 function yrBars(vals,col,curI){
   var mx=Math.max.apply(null,vals.map(function(v){return Math.abs(v);}).concat([1]));
   return '<div class="yr-bars" style="--c:'+col+'">'+vals.map(function(v,i){
-    return '<div class="yr-b'+(i===curI?' cur':'')+'" title="'+MONTHS_HR[i]+'"><i style="height:'+(v?Math.max(2,Math.abs(v)/mx*100):0)+'%;min-height:0"></i></div>';
+    return '<div class="yr-b'+(i===curI?' cur':'')+'" title="'+MONTHS_HR[i]+'"><i style="height:'+(v?Math.max(2,Math.abs(v)/mx*100):0)+'%;min-height:0'+(v<0?';background:#d8506f':'')+'"></i></div>';
   }).join('')+'</div><div class="yr-lbl">'+MONTHS_HR.map(function(m){return '<span>'+m.slice(0,3)+'</span>';}).join('')+'</div>';
 }
 function yrRender(){
@@ -6929,7 +6929,7 @@ function yrRender(){
    '<div class="yr-tile" style="--c:#f2b705"><small>Stopa štednje</small><strong>'+rate+'%</strong></div></div>'+
    '<div class="yr-card" style="--c:#6b8046"><h3>Plaća po mjesecima</h3><p>'+incTxt+'</p>'+yrBars(inc12,'#6b8046',nowI)+'</div>'+
    '<div class="yr-card" style="--c:#e8527f"><h3>Potrošnja po mjesecima</h3><p>'+spTxt+'</p>'+yrBars(sp12,'#e8527f',nowI)+'</div>'+
-   '<div class="yr-card" style="--c:#3f9be0"><h3>Višak po mjesecima</h3><p>'+svTxt+'</p>'+yrBars(sv12,'#3f9be0',nowI)+'</div>';
+   '<div class="yr-card" style="--c:#3f9be0"><h3>Višak po mjesecima</h3><p>'+svTxt+' <span style="color:#d8506f;font-weight:800">Crveno = manjak (potrošeno više nego prihod).</span></p>'+yrBars(sv12,'#3f9be0',nowI)+'</div>';
   if(cats.length){
     h+='<div class="yr-card" style="--c:#f2b705"><h3>Na što ide novac</h3><p>Ukupno i prosjek po mjesecu ('+nM+' '+(nM===1?'mjesec':(nM<5?'mjeseca':'mjeseci'))+' podataka) u odnosu na plan iz Profila. Crveno = trošiš više od plana, zeleno = manje. Dodirni kategoriju za sve stavke.</p>'+
     '<div class="yr-th"><span>Kategorija</span><span>Ukupno</span><span>Prosjek/mj</span><span>Plan</span></div>'+
