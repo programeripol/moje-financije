@@ -2813,7 +2813,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_keks1')) setTimeout(function(){ keksFix('mf_keks1',true); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_keks2')) setTimeout(function(){ keksFix('mf_keks2',false); },30000); }catch(e){}
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
-  try{ if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
   try{ if(!localStorage.getItem('mf_nb1')) setTimeout(function(){ nextbikeFix(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_car6')) setTimeout(function(){ carFix(); },16000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ins1')) setTimeout(function(){ insFix(); },9000); }catch(e){}
@@ -3090,6 +3090,30 @@ async function planBarkibu1(){
     try{ localStorage.setItem('mf_bk1','1'); }catch(e){}
     if(changed){ showToast('Barkibu osiguranje (20 €/mj.) dodano u plan, Ljubimci ✓'); try{ loadPregled(); }catch(e){} }
   }catch(e){}
+}
+async function petsPlan26(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    const H={name:'Tori hrana',cat:'Pets',amount:100}, O={name:'Oprema i dodaci',cat:'Pets',amount:30}, B={name:'Barkibu osiguranje',cat:'Pets',amount:20}, V={name:'Veterinar i lijekovi',cat:'Pets',amount:50};
+    const isPet=function(g){ try{ return planCat(g)==='Pets'||/barkibu|\\btori|veterinar|ljubim/i.test((g&&g.name)||''); }catch(e){ return false; } };
+    const fixP=function(arr,add){ return (arr||[]).filter(function(g){ return !isPet(g); }).concat(add.map(function(x){ return Object.assign({},x); })); };
+    const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
+    profileData.fixed_goals_json=JSON.stringify(fixP(parse(profileData.fixed_goals_json),[B]));
+    profileData.variable_goals_json=JSON.stringify(fixP(parse(profileData.variable_goals_json),[H,O,V]));
+    await saveProfileToSheet(profileData);
+    let n=0;
+    for(let i=0;i<12;i++){
+      const mp=await loadMonthPlan(i); if(!mp) continue;
+      const nm=Object.assign({},mp); let ch=false;
+      if(mp.fix_json){ nm.fix_json=JSON.stringify(fixP(parse(mp.fix_json),[B])); ch=true; }
+      if(mp.var_json){ nm.var_json=JSON.stringify(fixP(parse(mp.var_json),[H,O,V])); ch=true; }
+      if(mp.exp_json){ nm.exp_json=JSON.stringify(fixP(parse(mp.exp_json),[H,O,B,V])); ch=true; }
+      if(ch){ await saveMonthPlan(i,nm); n++; }
+    }
+    try{ localStorage.setItem('mf_pp26','1'); }catch(e){}
+    showToast('Plan za Ljubimce 200 €/mj. (hrana 100, oprema 30, osiguranje 20, veterinar 50) postavljen za sve mjesece ✓');
+    try{ monthPlanCache={}; }catch(e){} try{ loadPregled(); }catch(e){}
+  }catch(e){ console.warn('petsPlan26',e); }
 }
 async function keksGroup1(){
   if(!sheetId) return;
