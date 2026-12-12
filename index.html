@@ -2813,7 +2813,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_keks1')) setTimeout(function(){ keksFix('mf_keks1',true); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_keks2')) setTimeout(function(){ keksFix('mf_keks2',false); },30000); }catch(e){}
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
-  try{ if(!localStorage.getItem('mf_ast1')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
   try{ if(!localStorage.getItem('mf_nb1')) setTimeout(function(){ nextbikeFix(); },12000); }catch(e){}
   try{ if(!localStorage.getItem('mf_car6')) setTimeout(function(){ carFix(); },16000); }catch(e){}
@@ -3120,10 +3120,11 @@ async function imAdd1(){
   try{
     if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
     imLoad(); const td=new Date().toISOString().slice(0,10); let ch=false;
-    if(!ASSETS.some(function(a){ return /fleksibil|apy/i.test(a.name||'')||a.type==='apy'; })){ ASSETS.push({id:'a'+Date.now().toString(36)+'1',name:'Fleksibilan račun (APY)',type:'apy',cur:'GBP',bal:1615.86,r:'',upd:td}); ch=true; }
+    if(!ASSETS.some(function(a){ return /fleksibil|apy/i.test(a.name||'')||a.type==='apy'; })){ ASSETS.push({id:'a'+Date.now().toString(36)+'1',name:'Fleksibilan račun (APY)',type:'apy',cur:'GBP',bal:1615.86,r:'',goal:2800,apy:2.95,upd:td}); ch=true; }
     if(!ASSETS.some(function(a){ return /vuaa|vanguard/i.test(a.name||''); })){ ASSETS.push({id:'a'+Date.now().toString(36)+'2',name:'Vanguard S&P 500 (VUAA)',type:'invest',cur:'EUR',bal:200.31,r:'',upd:td}); ch=true; }
-    try{ localStorage.setItem('mf_ast1','1'); }catch(e){}
-    if(ch){ await imSave(); showToast('Imovina: dodan APY (1.615,86 £) i VUAA (200,31 €) ✓'); try{ imSub(); }catch(e){} }
+    ASSETS.forEach(function(a){ if(a.type==='apy'&&!(a.goal>0)){ a.goal=2800; a.apy=a.apy||2.95; ch=true; } });
+    try{ localStorage.setItem('mf_ast2','1'); }catch(e){}
+    if(ch){ await imSave(); showToast('Imovina: APY (1.615,86 £, cilj 2.800 £) i VUAA (200,31 €) ✓'); try{ imSub(); }catch(e){} }
   }catch(e){}
 }
 async function keksGroup1(){
@@ -4287,6 +4288,13 @@ async function imSheet(on){
     imRender(); sh.scrollTop=0;
   } else { sh.classList.remove('open'); ov.classList.remove('open'); imSub(); }
 }
+function imGoalHtml(a){
+  var o='', b=parseFloat(a.bal)||0, g=parseFloat(a.goal)||0, sym=(a.cur==='GBP'?'£':(a.cur==='USD'?'$':'€'));
+  var f=function(v){ return v.toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.')+' '+sym; };
+  if(g>0){ var p=Math.max(0,Math.min(100,b/g*100)); o+='<div style="margin-top:5px"><div style="height:5px;border-radius:3px;background:rgba(0,0,0,.1);overflow:hidden"><div style="height:100%;width:'+p+'%;background:#2fb36b"></div></div><small style="display:block;margin-top:3px">cilj '+f(g)+' · '+Math.round(p)+'% · fali '+f(Math.max(0,g-b))+'</small></div>'; }
+  if(parseFloat(a.apy)>0&&b>0){ var d=b*parseFloat(a.apy)/100/365; o+='<small style="display:block;margin-top:2px">kamata ≈ '+f(d).replace(/^(\d)/,'$1')+' dnevno'+(g>b?' (kod cilja ≈ '+f(g*parseFloat(a.apy)/100/365)+')':'')+'</small>'; }
+  return o;
+}
 function imRender(){
   var sh=document.getElementById('im-sheet'); if(!sh) return;
   var tot=imTotal(), net=tot-IM_DEBT;
@@ -4300,7 +4308,7 @@ function imRender(){
     h+='<div class="im-card" style="--c:'+_gc+'"><div class="im-g"><span>'+IM_TYPES[t]+'</span>'+(L.length>1?'<span>'+pfShort(L.reduce(function(s,a){ return s+imEur(a); },0))+'</span>':'')+'</div>';
     L.forEach(function(a){
       var nonEur=a.cur&&a.cur!=='EUR';
-      h+='<div class="im-r" onclick="imEdit(\''+a.id+'\')"><span style="width:10px;height:10px;border-radius:50%;background:'+(IM_COL[t]||'#999')+';flex:none"></span><div class="n"><b>'+revEsc(a.name||IM_TYPES[t])+'</b><small'+(imOld(a.upd)?' class="old"':'')+'>'+(a.upd?(imOld(a.upd)?'Treba ažurirati, ':'ažurirano ')+imDate(a.upd):'nije ažurirano')+'</small></div><div class="a">'+(nonEur?(pfEur(a.bal).replace('€','').trim()+' '+a.cur+'<small>'+((a.r>0||(IM_FX&&IM_FX[a.cur]))?('≈ '+pfEur(imEur(a))):'tečaj nedostupan, upiši ga ili odaberi EUR')+'</small>'):pfEur(imEur(a)))+'</div></div>';
+      h+='<div class="im-r" onclick="imEdit(\''+a.id+'\')"><span style="width:10px;height:10px;border-radius:50%;background:'+(IM_COL[t]||'#999')+';flex:none"></span><div class="n"><b>'+revEsc(a.name||IM_TYPES[t])+'</b><small'+(imOld(a.upd)?' class="old"':'')+'>'+(a.upd?(imOld(a.upd)?'Treba ažurirati, ':'ažurirano ')+imDate(a.upd):'nije ažurirano')+'</small>'+imGoalHtml(a)+'</div><div class="a">'+(nonEur?(pfEur(a.bal).replace('€','').trim()+' '+a.cur+'<small>'+((a.r>0||(IM_FX&&IM_FX[a.cur]))?('≈ '+pfEur(imEur(a))):'tečaj nedostupan, upiši ga ili odaberi EUR')+'</small>'):pfEur(imEur(a)))+'</div></div>';
     });
     h+='</div>';
   });
@@ -4320,6 +4328,8 @@ function imEdit(id){
    '<label>Valuta</label><select id="im-cur" onchange="imCurCh()">'+opt({EUR:'EUR €',USD:'USD $',GBP:'GBP £'},a.cur||'EUR')+'</select>'+
    '<label>Stanje</label><input id="im-bal" type="text" inputmode="decimal" placeholder="0,00" value="'+(a.bal!==''&&a.bal!=null?String(a.bal).replace('.',','):'')+'">'+
    '<div id="im-rw" style="display:'+((a.cur&&a.cur!=='EUR')?'block':'none')+'"><label>Iznos u eurima (neobavezno, točno iz Revoluta)</label><input id="im-eur" type="text" inputmode="decimal" placeholder="npr. 1924,34" oninput="this.dataset.t=1" value="'+((parseFloat(a.r)>0&&parseFloat(a.bal)>0)?(Math.round(parseFloat(a.bal)*parseFloat(a.r)*100)/100).toFixed(2).replace('.',','):'')+'"><label>Tečaj (neobavezno, € za 1 jedinicu)</label><input id="im-r" type="text" inputmode="decimal" placeholder="automatski" value="'+(a.r?String(a.r).replace('.',','):'')+'"></div>'+
+   '<label>Cilj (u valuti računa, neobavezno)</label><input id="im-goal" type="text" inputmode="decimal" placeholder="npr. 2800" value="'+(a.goal>0?String(a.goal).replace('.',','):'')+'">'+
+   '<label>Kamata APY % (neobavezno)</label><input id="im-apy" type="text" inputmode="decimal" placeholder="npr. 2,95" value="'+(a.apy>0?String(a.apy).replace('.',','):'')+'">'+
    '</div><div class="im-fb"><button type="button" onclick="imRender()">Natrag</button><button type="button" class="p" onclick="imSaveForm()">Spremi</button></div>'+(id?'<button type="button" class="im-del" onclick="imDelete()">Obriši račun</button>':'');
 }
 function imCurCh(){ var c=document.getElementById('im-cur').value; document.getElementById('im-rw').style.display=c==='EUR'?'none':'block'; }
@@ -4329,7 +4339,7 @@ async function imSaveForm(){
   var bal=pn(document.getElementById('im-bal').value), r=pn(document.getElementById('im-r')?document.getElementById('im-r').value:'');
   var _ee=document.getElementById('im-eur');
   if(_ee && _ee.dataset.t==='1'){ var ev=pn(_ee.value); if(ev>0 && bal>0) r=Math.round(ev/bal*1e6)/1e6; }
-  var rec={name:document.getElementById('im-name').value.trim()||IM_TYPES[document.getElementById('im-type').value],type:document.getElementById('im-type').value,cur:document.getElementById('im-cur').value,bal:bal,r:r||'',upd:new Date().toISOString().slice(0,10)};
+  var rec={name:document.getElementById('im-name').value.trim()||IM_TYPES[document.getElementById('im-type').value],type:document.getElementById('im-type').value,cur:document.getElementById('im-cur').value,bal:bal,r:r||'',goal:(function(){ var g=document.getElementById('im-goal'); return g?pn(g.value):0; })(),apy:(function(){ var g=document.getElementById('im-apy'); return g?(parseFloat(String(g.value||'').replace(',','.'))||0):0; })(),upd:new Date().toISOString().slice(0,10)};
   if(IM_EDIT==='new'){ rec.id='a'+Date.now().toString(36); ASSETS.push(rec); }
   else { var i=ASSETS.findIndex(function(x){ return x.id===IM_EDIT; }); rec.id=IM_EDIT; if(i>=0) ASSETS[i]=rec; }
   try{ showSaveOverlay('Spremam...'); await imSave(); hideSaveOverlay(); imRender(); }catch(e){ hideSaveOverlay(); showToast('Greška: '+(e.message||e),5000,'err'); }
