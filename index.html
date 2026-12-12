@@ -4212,7 +4212,7 @@ async function loadPregled(){
       const over = _cy ? (_cy.spent > _cy.pool) : (planAmt > 0 && act > planAmt);
       const color = CAT_COLORS[cat]||'#94a3b8';
       const name = (CAT_HR[cat]||cat).replace(/</g,'&lt;');
-      const subText = _cy ? (over ? 'Fond u minusu: '+eur(_cy.spent-_cy.pool)+' (plan '+eur(planAmt)+' × '+_cy.n+' mj.)' : 'Fond: ostalo '+eur(_cy.pool-_cy.spent)+' (plan '+eur(planAmt)+' × '+_cy.n+' mj.)') : over ? '+'+eur(act-planAmt)+' iznad plana' : planAmt>0 ? 'od plana '+eur(planAmt) : 'bez plana';
+      const subText = _cy ? (over ? 'Godišnje: preko za '+eur(_cy.spent-_cy.pool)+' (odvojeno '+eur(_cy.pool)+', plan '+eur(planAmt)+'/mj.)' : 'Godišnje: ostalo '+eur(_cy.pool-_cy.spent)+' od '+eur(_cy.pool)+' (plan '+eur(planAmt)+'/mj.)') : over ? '+'+eur(act-planAmt)+' iznad plana' : planAmt>0 ? 'od plana '+eur(planAmt) : 'bez plana';
       const entries = window._catEntries[cat] || [];
       const _pit = planItemsByCat[cat] || [];
       let _pend=[], _pendSum=0;
