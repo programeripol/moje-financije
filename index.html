@@ -2813,6 +2813,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_keks1')) setTimeout(function(){ keksFix('mf_keks1',true); },15000); }catch(e){}
   try{ if(!localStorage.getItem('mf_keks2')) setTimeout(function(){ keksFix('mf_keks2',false); },30000); }catch(e){}
   try{ if(!localStorage.getItem('mf_kg2')) setTimeout(function(){ keksGroup1(); },33000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
   try{ if(!localStorage.getItem('mf_pp26')) setTimeout(function(){ petsPlan26(); },38000); else if(!localStorage.getItem('mf_bk1')) setTimeout(function(){ planBarkibu1(); },36000); }catch(e){}
   try{ if(!localStorage.getItem('mf_nb1')) setTimeout(function(){ nextbikeFix(); },12000); }catch(e){}
@@ -3126,6 +3127,43 @@ async function imAdd1(){
     try{ localStorage.setItem('mf_ast2','1'); }catch(e){}
     if(ch){ await imSave(); showToast('Imovina: APY (1.615,86 £, cilj 2.800 £) i VUAA (200,31 €) ✓'); try{ imSub(); }catch(e){} }
   }catch(e){}
+}
+async function canvaFree1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    const NOTE='Canva (besplatno preko udruge)'; let nPlan=0,nRow=0,nBank=0;
+    const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
+    const fix=function(arr){ let c=false; arr.forEach(function(g){ if(g&&/canva/i.test(g.name||'')&&!(g.amount===0&&/besplatno/i.test(g.name))){ g.name=NOTE; g.amount=0; c=true; } }); return c; };
+    ['fixed_goals_json','variable_goals_json'].forEach(function(k){ const a=parse(profileData[k]); if(fix(a)){ profileData[k]=JSON.stringify(a); nPlan++; } });
+    if(nPlan) await saveProfileToSheet(profileData);
+    const ci=new Date().getMonth();
+    for(let i=ci;i<12;i++){
+      const mp=await loadMonthPlan(i); if(!mp) continue;
+      const nm=Object.assign({},mp); let ch=false;
+      ['fix_json','var_json','exp_json'].forEach(function(k){ if(mp[k]){ const a=parse(mp[k]); if(fix(a)){ nm[k]=JSON.stringify(a); ch=true; } } });
+      if(ch){ await saveMonthPlan(i,nm); nPlan++; }
+    }
+    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+    const have=new Set((meta.sheets||[]).map(function(x){ return x.properties.title; }));
+    for(let i=ci;i<12;i++){
+      const m=MONTHS_HR[i]; if(!have.has(m)) continue;
+      const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!A57:N500')}`);
+      const data=[];
+      (res.values||[]).forEach(function(r,j){
+        if(!r||!r[1]||!/canva/i.test(String(r[11]||'')+' '+String(r[3]||''))) return;
+        if(['Prihod','Prijenos','Uplaceno'].indexOf(r[8]||'')>=0) return;
+        if(/^(zaba|revolut|pbz visa):/i.test(String(r[11]||''))){ nBank++; return; }
+        data.push({range:`${m}!F${57+j}`,values:[[0]]});
+        if(!/besplatno/i.test(r[11]||'')) data.push({range:`${m}!L${57+j}`,values:[[String(r[11]||'Canva')+' — besplatno preko udruge']]});
+        nRow++;
+      });
+      if(data.length) await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})});
+    }
+    try{ localStorage.setItem('mf_cv1','1'); }catch(e){}
+    try{ monthPlanCache={}; rowsCacheClear(); }catch(e){}
+    showToast((nPlan||nRow)?('Canva: besplatno od prosinca (plan: '+nPlan+', stavke: '+nRow+')'+(nBank?', stavke iz banke ('+nBank+') nisam dirala':'')+' ✓'):'Canva nije nađena u planu ni u stavkama od prosinca'+(nBank?' (ima '+nBank+' iz banke)':'')+'.');
+    try{ loadPregled(); }catch(e){}
+  }catch(e){ console.warn('canvaFree1',e); }
 }
 async function keksGroup1(){
   if(!sheetId) return;
