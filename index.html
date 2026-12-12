@@ -4103,7 +4103,7 @@ async function loadPregled(){
       const entries = window._catEntries[cat] || [];
       const _pit = planItemsByCat[cat] || [];
       let _pend=[], _pendSum=0;
-      if(viewMonthIdx>=new Date().getMonth() && ['Rezije','Software','Allianz','Tehnika'].indexOf(cat)>=0){
+      if(viewMonthIdx>=new Date().getMonth() && ['Pets','Dom','Debt'].indexOf(cat)<0){
         const _lab=rateNorm(CAT_HR[cat]||cat).trim(), _used=new Set();
         const _its=_pit.filter(function(x){ const nn=rateNorm(x.n).trim(); return nn!==_lab && !/^ostal/.test(nn) && !/besplatno/.test(nn); }).sort(function(p,q){return q.a-p.a;});
         const _tk=function(n){ return rateNorm(n).split(/[^a-z0-9]+/).filter(function(t){return t.length>=4;}); };
@@ -4135,7 +4135,7 @@ async function loadPregled(){
           </div>
           <span class="cat-chev" style="color:#b0bec5;font-size:18px;transition:transform .2s;flex-shrink:0">⌄</span>
         </div>
-        <div style="display:none;padding:0 14px 10px">${planBreak}${entriesHtml}${_pend.map(function(x){ return '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px dashed #d5dbe8;font-size:12px;opacity:.5"><span style="flex-shrink:0;margin-right:8px">🗓</span><span style="flex:1;min-width:0">'+x.n.replace(/</g,'&lt;')+' <small>planirano</small></span><span style="font-weight:600;flex-shrink:0;margin-left:8px">'+eur(x.a)+'</span></div>'; }).join('')}</div>
+        <div style="display:none;padding:0 14px 10px">${viewMonthIdx>=new Date().getMonth()&&['Pets','Dom','Debt'].indexOf(cat)<0?'':planBreak}${entriesHtml}${_pend.map(function(x){ return '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px dashed #d5dbe8;font-size:12px;opacity:.5"><span style="flex-shrink:0;margin-right:8px">🗓</span><span style="flex:1;min-width:0">'+x.n.replace(/</g,'&lt;')+' <small>planirano</small></span><span style="font-weight:600;flex-shrink:0;margin-left:8px">'+eur(x.a)+'</span></div>'; }).join('')}</div>
       </div>`;
     }).join('');
     clearPregledLoading();
