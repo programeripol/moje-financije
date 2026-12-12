@@ -4103,9 +4103,9 @@ async function loadPregled(){
       const entries = window._catEntries[cat] || [];
       const _pit = planItemsByCat[cat] || [];
       let _pend=[], _pendSum=0;
-      if(viewMonthIdx>=new Date().getMonth() && ['Pets','Dom','Debt'].indexOf(cat)<0){
+      if(viewMonthIdx>=new Date().getMonth() && ['Dom','Debt'].indexOf(cat)<0){
         const _lab=rateNorm(CAT_HR[cat]||cat).trim(), _used=new Set();
-        const _its=_pit.filter(function(x){ const nn=rateNorm(x.n).trim(); return nn!==_lab && !/^ostal/.test(nn) && !/besplatno/.test(nn); }).sort(function(p,q){return q.a-p.a;});
+        const _its=_pit.filter(function(x){ const nn=rateNorm(x.n).trim(); return nn!==_lab && !/^ostal/.test(nn) && !/besplatno/.test(nn) && (cat!=='Pets'||/barkibu/.test(nn)); }).sort(function(p,q){return q.a-p.a;});
         const _tk=function(n){ return rateNorm(n).split(/[^a-z0-9]+/).filter(function(t){return t.length>=4;}); };
         const _en=entries.map(function(e){ return {e:e,t:rateNorm((e.bilj||'')+' '+(e.naziv||''))}; });
         const _m1=[]; // prvo po imenu, zatim po iznosu
