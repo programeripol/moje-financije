@@ -4029,7 +4029,9 @@ async function rateFromImport(items){
   for(var h of hits){
     var key=rateNorm(h.name).split(/[^a-z0-9]+/).filter(Boolean)[0]||'';
     if(!key) continue;
-    var g=rows.find(function(x){ return x.r[1]==='loan' && rateNorm(x.r[0]).indexOf(key)>=0 && new RegExp('/\\s*'+h.N+'(?!\\d)').test(x.r[6]||''); });
+    var _hn=rateTok(h.name), _re=new RegExp('/\\s*'+h.N+'(?!\\d)');
+    var g=rows.find(function(x){ return x.r[1]==='loan' && rateNorm(x.r[0]).indexOf(key)>=0 && _re.test(x.r[6]||''); })
+      || rows.find(function(x){ return x.r[1]==='loan' && _re.test(x.r[6]||'') && Math.abs((parseFloat(x.r[4])||0)-h.amt)<=Math.max(0.15,h.amt*0.01) && rateTok(x.r[0]).some(function(t){ return _hn.indexOf(t)>=0; }); });
     var rem=Math.max(0,h.N-h.k);
     if(g){
       var cur=parseInt(g.r[5])||0;
@@ -4079,6 +4081,12 @@ async function rateMonthNotes(m,cache,sid,y){
   try{ await ensureMonthSheet(m,sid,y); var res=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+(sid||sheetId)+'/values/'+encodeURIComponent(m+'!B57:L500')); out=(res.values||[]).map(function(v){ return (v&&v[10])||''; }); }catch(e){}
   cache[ck]=out; return out;
 }
+function rateTok(t){ return simTok(t).filter(function(x){ return x!=='viseca'&&x!=='plan'; }); }
+function rateSameLoan(a,b){
+  var pa=rateParseDesc(a.r[6]), pb=rateParseDesc(b.r[6]); if(!pa||!pb||pa.N!==pb.N) return false;
+  var aa=parseFloat(a.r[4])||0, bb=parseFloat(b.r[4])||0; if(!aa||!bb||Math.abs(aa-bb)>Math.max(0.15,aa*0.01)) return false;
+  var ta=rateTok(a.r[0]), tb=rateTok(b.r[0]); return ta.some(function(t){ return tb.indexOf(t)>=0; });
+}
 async function rateEnsurePlanned(rows){
   if(_ratePlanBusy||!sheetId) return;
   var L=rows.filter(function(x){ return x.r[1]==='loan' && (parseInt(x.r[5])||0)>0; });
@@ -4088,6 +4096,34 @@ async function rateEnsurePlanned(rows){
   try{
     var now=new Date(), stm=now.getDate()>=4?now.getMonth()+1:now.getMonth(), cache={}, yr=now.getFullYear(), added=0, sids={};
     sids[yr]=sheetId;
+    // ista rata dvaput u Ciljevima (npr. ručno uneseno + s izvatka): zatvori stariju (veće preostalo), ostavi noviju
+    var _closed=0;
+    for(var a1 of L.slice()){
+      if(L.indexOf(a1)<0) continue;
+      var b1=L.find(function(o){ return o!==a1&&rateSameLoan(a1,o); });
+      if(!b1) continue;
+      var old1=(parseInt(a1.r[5])||0)>=(parseInt(b1.r[5])||0)?a1:b1;
+      try{ await writeRange(sheetId,'Ciljevi!F'+old1.row,[[0]]); old1.r[5]=0; L.splice(L.indexOf(old1),1); _closed++; }catch(e){}
+    }
+    // planirani redovi ("Plan Visa:") za rate kojih više nema u Ciljevima -> obriši
+    var _pruned=0;
+    for(var pi=now.getMonth(); pi<stm+12 && pi<now.getMonth()+12; pi++){
+      var py=yr+Math.floor(pi/12), pm=MONTHS_HR[pi%12];
+      if(sids[py]===undefined) sids[py]=await yearFind(py);
+      if(!sids[py]) continue;
+      try{
+        var pres=await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sids[py]+'/values/'+encodeURIComponent(pm+'!B57:L500'));
+        var pv=pres.values||[];
+        for(var ri=0; ri<pv.length; ri++){
+          var txt=(pv[ri]&&pv[ri][10])||''; var mm=/^plan visa:\s*rata\s*(\d+)\s*\/\s*(\d+)\s*·\s*(.+)$/i.exec(txt); if(!mm) continue;
+          var pk=+mm[1], pN=+mm[2], pn=rateNorm(mm[3]).trim();
+          var okg=L.some(function(g){ var d=rateParseDesc(g.r[6]); if(!d||d.N!==pN||rateNorm(g.r[0]).trim()!==pn) return false; var rm=parseInt(g.r[5])||0; return pi===now.getMonth()||pk>=pN-rm+1; });
+          if(okg) continue;
+          await gfetch('https://sheets.googleapis.com/v4/spreadsheets/'+sids[py]+'/values/'+encodeURIComponent(pm+'!B'+(57+ri)+':O'+(57+ri))+':clear',{method:'POST'}); _pruned++;
+        }
+      }catch(e){}
+    }
+    if(_pruned||_closed){ try{ rowsCacheClear(); }catch(e){} showToast('Očišćene rate koje se više ne duguju: '+_pruned+' redaka'+(_closed?', duplih ciljeva: '+_closed:'')+' ✓'); try{ loadPregled(); loadGoals(); }catch(e){} }
     for(var x of L){
       var pd=rateParseDesc(x.r[6]); if(!pd) continue;
       var N=pd.N, rem=parseInt(x.r[5])||0, nextK=N-rem+1, amt=parseFloat(x.r[4])||0;
