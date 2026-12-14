@@ -3235,7 +3235,7 @@ async function prijevoz1(){
   }catch(e){ console.warn('prijevoz1',e); }
 }
 async function runMigrations(){
-  const steps=[['mf_bp1',billsPlan1],['mf_bp2',billsPlan2],['mf_hm1',healthMerge1],['mf_hak1',hakAuto1],['mf_pr1',prijevoz1]];
+  const steps=[['mf_bp1',billsPlan1],['mf_bp2',billsPlan2],['mf_bp3',billsPlan3],['mf_hm1',healthMerge1],['mf_hak1',hakAuto1],['mf_pr1',prijevoz1]];
   try{ localStorage.setItem('mf_hf1','1'); localStorage.setItem('mf_az1','1'); }catch(e){}
   for(const [k,f] of steps){
     try{ if(localStorage.getItem(k)) continue; }catch(e){}
@@ -3414,12 +3414,13 @@ async function utilCat1(){
     if(n){ showToast('Plin/Holding/Vodoopskrba prebačeni u Režije: '+n+' '+stavke(n,'gen')+' ✓'); try{ rowsCacheClear(); _srchIdx=null; loadPregled(); }catch(e){} }
   }catch(e){}
 }
-async function billsPlan2(){
+async function billsPlan3(){ return billsPlan2('mf_bp3'); }
+async function billsPlan2(flag){
   try{
     if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
     const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
     const isR=function(g){ try{ return planCat(g)==='Rezije'; }catch(e){ return false; } };
-    const tok=function(n){ return (rateNorm(String(n||'').replace(/\(.*?\)/g,' ')).split(/[^a-z0-9]+/).filter(Boolean)[0])||''; };
+    const tok=function(n){ const x=rateNorm(String(n||'')); if(/tomato|mobiln|mobitel|\ba1\b/.test(x)) return 'tomato'; if(/iskon|internet/.test(x)) return 'iskon'; if(/holding|komunaln/.test(x)) return 'holding'; if(/vodoopskrb|\bvoda\b/.test(x)) return 'voda'; if(/plin/.test(x)) return 'plin'; if(/struja|\bhep\b|elektr/.test(x)) return 'struja'; return (rateNorm(String(n||'').replace(/\(.*?\)/g,' ')).split(/[^a-z0-9]+/).filter(Boolean)[0])||''; };
     const fix=function(lists){
       let ch=false; const seen={}, named=[]; let hostL=null, ost=null, haveStruja=false;
       const last={}; lists.forEach(function(L,li){ L.arr.forEach(function(g,gi){ if(g&&isR(g)&&!/canva|^ostal/i.test(rateNorm(g.name||''))){ last[tok(g.name)]=g; } }); });
@@ -3451,7 +3452,7 @@ async function billsPlan2(){
       if(mp.fix_json) m2.fix_json=JSON.stringify(f.arr); if(mp.var_json) m2.var_json=JSON.stringify(v.arr); if(mp.exp_json) m2.exp_json=JSON.stringify(e.arr);
       await saveMonthPlan(i,m2);
     }
-    try{ localStorage.setItem('mf_bp2','1'); }catch(e){}
+    try{ localStorage.setItem(flag||'mf_bp2','1'); }catch(e){}
     try{ monthPlanCache={}; }catch(e){}
     showToast('Režije u planu: duplikati spojeni, dodana struja (HEP) ✓'); try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('billsPlan2',e); }
