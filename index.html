@@ -1541,6 +1541,7 @@ function updateThemeBtns(){
   });
 }
 // Apply saved theme on load
+(function(){try{if(localStorage.getItem('mf_hint')) document.documentElement.setAttribute('data-tab','skener');}catch(e){}})();
 (function(){var t=localStorage.getItem('mf_theme');if(t&&t!=='default'){var d=document.documentElement;if(t==='bozic'){d.setAttribute('data-theme','dopamin');d.setAttribute('data-skin','bozic');}else d.setAttribute('data-theme',t);}})();
 // Pozadine i Glass izgled su uklonjeni — čišćenje starih postavki
 (function(){
