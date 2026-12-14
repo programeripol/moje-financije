@@ -118,11 +118,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--th1);bac
 
 /* ── SPLASH SCREEN ── */
 #splash{position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;animation:splashAuto .5s 2.5s forwards}
-#splash.hide{animation:splashAuto .4s 0s forwards}
+#splash.hide{animation:splashAuto .3s 0s forwards}
 *{scrollbar-width:none;-ms-overflow-style:none}
 *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
-html:has(#splash),html:has(#splash) body{background:#fff!important}
-html:has(#splash) body::before,html:has(#splash) body::after{display:none!important}
+html:has(#splash:not(.hide)),html:has(#splash:not(.hide)) body{background:#fff!important}
+html:has(#splash:not(.hide)) body::before,html:has(#splash:not(.hide)) body::after{display:none!important}
 .splash-logo{width:140px;height:140px;border-radius:32px;object-fit:contain;margin-bottom:24px;animation:splashPop .5s cubic-bezier(.175,.885,.32,1.275) both}
 .splash-title{font-size:26px;font-weight:700;color:#111;letter-spacing:.01em;margin-bottom:8px;text-align:center;animation:splashFade .6s .2s both}
 
@@ -2336,7 +2336,7 @@ function totalSavingsPlan(){
 
 let splashHidden = false;
 const splashStart = Date.now();
-const SPLASH_MIN_MS = 2000;
+const SPLASH_MIN_MS = 700;
 
 function hideSplash(){
   if(splashHidden) return;
