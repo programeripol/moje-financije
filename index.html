@@ -4712,7 +4712,10 @@ function imRender(){
   var sh=document.getElementById('im-sheet'); if(!sh) return;
   var tot=imTotal(), net=tot-IM_DEBT;
   var h='<div class="pp-grab"></div><div class="im-t">Imovina</div><div class="im-s">Sve što imaš na jednom mjestu</div>';
-  h+='<div class="im-net"><small>Neto (imovina − rate)</small><b>'+pfEur(net)+'</b><div class="im-two"><div><span>Imovina</span>'+pfEur(tot)+'</div><div><span>Ostaje rata</span>'+pfEur(IM_DEBT)+'</div></div>';
+  var LQ=['tekuci','revolut','kes'], liq=0, sav=0, ld=''; ASSETS.forEach(function(x){ if(LQ.indexOf(x.type)>=0){ liq+=imEur(x); if(x.upd&&x.upd>ld) ld=x.upd; } else sav+=imEur(x); });
+  var free=liq-IM_DEBT;
+  h+='<div class="im-net"><small>Slobodno nakon rata</small><b'+(free<0?' style="color:#d8506f"':'')+'>'+pfEur(free)+'</b><div class="im-two"><div><span>Na tekućem'+(ld?' ('+imDate(ld)+')':'')+'</span>'+pfEur(liq)+'</div><div><span>Ostaje rata</span>'+pfEur(IM_DEBT)+'</div></div></div>';
+  h+='<div class="im-net" style="margin-top:10px"><small>Štednja i investicije</small><b>'+pfEur(sav)+'</b><div class="im-two"><div><span>Rate se ne oduzimaju</span></div><div><span>Ukupno imovina</span>'+pfEur(tot)+'</div></div>';
   if(tot>0){ var bt={}; ASSETS.forEach(function(a){ bt[a.type]=(bt[a.type]||0)+imEur(a); }); h+='<div class="im-bar">'+Object.keys(bt).filter(function(k){ return bt[k]>0; }).map(function(k){ return '<i style="width:'+(bt[k]/tot*100)+'%;background:'+(IM_COL[k]||'#999')+'"></i>'; }).join('')+'</div>'; }
   h+='</div>';
   Object.keys(IM_TYPES).forEach(function(t){
