@@ -117,7 +117,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--th1);bac
 .status.loading{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af}
 
 /* ── SPLASH SCREEN ── */
-#splash{position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;animation:splashAuto .5s 2.5s forwards}
+#splash{position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;animation:splashAuto .4s 1.4s forwards}
 #splash.hide{animation:splashAuto .3s 0s forwards}
 *{scrollbar-width:none;-ms-overflow-style:none}
 *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
@@ -2357,7 +2357,7 @@ function splashAuthComplete(){
 }
 
 // Fallback: sakrij splash nakon max 4 sekunde
-setTimeout(hideSplash, 4000);
+setTimeout(hideSplash, 1400);
 
 // ── INSTALL MODAL ──────────────────────────────────────────────────────
 function showInstallModal(){
