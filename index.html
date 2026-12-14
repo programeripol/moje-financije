@@ -127,7 +127,7 @@ html:has(#splash:not(.hide)) body::before,html:has(#splash:not(.hide)) body::aft
 .splash-title{font-size:26px;font-weight:700;color:#111;letter-spacing:.01em;margin-bottom:8px;text-align:center;animation:splashFade .6s .2s both}
 
 .splash-bar{width:84px;height:5px;background:rgba(107,128,70,.2);border-radius:2px;margin-top:40px;overflow:hidden;animation:splashFade .6s .4s both}
-.splash-bar-fill{height:100%;background:#6b8046;border-radius:2px;animation:splashLoad 1.8s .15s ease-out both}
+.splash-bar-fill{height:100%;background:#6b8046;border-radius:2px;animation:splashLoad .85s .1s ease-out both}
 @keyframes splashPop{0%{transform:scale(.7);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes splashFade{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
 @keyframes splashLoad{0%{width:0%}100%{width:100%}}
@@ -2336,7 +2336,7 @@ function totalSavingsPlan(){
 
 let splashHidden = false;
 const splashStart = Date.now();
-const SPLASH_MIN_MS = 700;
+const SPLASH_MIN_MS = 1000;
 
 function hideSplash(){
   if(splashHidden) return;
