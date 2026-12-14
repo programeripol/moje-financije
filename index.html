@@ -2823,6 +2823,7 @@ function fillProfileForm(){
   try{ if(!localStorage.getItem('mf_hf1')) setTimeout(function(){ healthFund1(); },90000); }catch(e){}
   try{ if(!localStorage.getItem('mf_az1')) setTimeout(function(){ allianzFund1(); },105000); }catch(e){}
   try{ if(!localStorage.getItem('mf_hm1')) setTimeout(function(){ healthMerge1(); },115000); }catch(e){}
+  try{ if(!localStorage.getItem('mf_hak1')) setTimeout(function(){ hakAuto1(); },130000); }catch(e){}
   setTimeout(async function(){ try{ if(!sheetId) return; const rr=(await getRows(sheetId,'Ciljevi','A2:H200')).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r&&x.r[0]; }); if(rr.length) await rateEnsurePlanned(rr); }catch(e){} },20000);
   try{ if(!localStorage.getItem('mf_cv1')) setTimeout(function(){ canvaFree1(); },45000); }catch(e){}
   try{ if(!localStorage.getItem('mf_ast2')) setTimeout(function(){ imAdd1(); },42000); }catch(e){}
@@ -3183,6 +3184,36 @@ async function healthMerge1(){
     try{ monthPlanCache={}; rowsCacheClear(); _srchIdx=null; }catch(e){}
     showToast('Zdravlje: Allianz 7,67 € + ostalo 10 € mjesečno, stavke Allianza prebačene ('+n+') ✓'); try{ loadPregled(); }catch(e){}
   }catch(e){ console.warn('healthMerge1',e); }
+}
+async function hakAuto1(){
+  try{
+    if(!sheetId||!profileData||Object.keys(profileData).length<=3) return;
+    const H={name:'HAK pomoć na cesti (godišnje 100 €)',cat:'Auto',amount:8.33};
+    const parse=function(v){ try{ return JSON.parse(v||'[]')||[]; }catch(e){ return []; } };
+    const has=function(arr){ return arr.some(function(g){ return g&&/\bhak\b/i.test(g.name||''); }); };
+    const add=function(arr){ if(!has(arr)) arr.push(Object.assign({},H)); return arr; };
+    const pf=parse(profileData.fixed_goals_json), pv=parse(profileData.variable_goals_json);
+    if(!has(pf)&&!has(pv)){ add(pv); profileData.variable_goals_json=JSON.stringify(pv); await saveProfileToSheet(profileData); }
+    for(let i=0;i<12;i++){
+      const mp=await loadMonthPlan(i); if(!mp) continue;
+      const nm=Object.assign({},mp); let ch=false;
+      if(mp.var_json){ const a=parse(mp.var_json); if(!has(a)){ nm.var_json=JSON.stringify(add(a)); ch=true; } }
+      if(mp.exp_json){ const a=parse(mp.exp_json); if(!has(a)){ nm.exp_json=JSON.stringify(add(a)); ch=true; } }
+      if(ch) await saveMonthPlan(i,nm);
+    }
+    const meta=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties.title`);
+    const have=new Set((meta.sheets||[]).map(function(x){ return x.properties.title; })); let n=0;
+    for(const m of MONTHS_HR){
+      if(!have.has(m)) continue;
+      const res=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(m+'!A57:N500')}`);
+      const data=[];
+      (res.values||[]).forEach(function(r,i){ if(r&&r[1]&&['Other','Drugima'].indexOf(r[8]||'Other')>=0&&/\bhak\b|autoklub/.test(rateNorm(r[11]||''))) data.push({range:`${m}!I${57+i}`,values:[['Auto']]}); });
+      if(data.length){ await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})}); n+=data.length; }
+    }
+    try{ localStorage.setItem('mf_hak1','1'); }catch(e){}
+    try{ monthPlanCache={}; rowsCacheClear(); _srchIdx=null; }catch(e){}
+    showToast('Auto: HAK 100 €/god. (8,33 €/mj.) dodan u plan'+(n?', uplata prebačena u Auto: '+n:'')+' ✓'); try{ loadPregled(); }catch(e){}
+  }catch(e){ console.warn('hakAuto1',e); }
 }
 async function healthFund1(){
   try{
@@ -4230,7 +4261,7 @@ async function loadPregled(){
     const _allSortedCats = Array.from(_allCatKeys).map(c=>[c,actual[c]||0]).sort((a,b)=>b[1]!==a[1]?b[1]-a[1]:(planByCategory[b[0]]||0)-(planByCategory[a[0]]||0));
     // Fond (neiskorišteno se prenosi): Ljubimci — plan × mjeseci od siječnja minus potrošeno od siječnja do ovog mjeseca
     const _carry = {};
-    for(const _cc of ['Pets','Dom','Zdravlje']){
+    for(const _cc of ['Pets','Dom','Zdravlje','Auto']){
       const _pa = planByCategory[_cc] || 0; if(!(_pa>0)) continue;
       try{
         let _sp = 0;
@@ -4250,7 +4281,7 @@ async function loadPregled(){
       const entries = window._catEntries[cat] || [];
       const _pit = planItemsByCat[cat] || [];
       let _pend=[], _pendSum=0;
-      if(viewMonthIdx>=new Date().getMonth() && ['Dom','Debt','Zdravlje','Allianz'].indexOf(cat)<0){
+      if(viewMonthIdx>=new Date().getMonth() && ['Dom','Debt','Zdravlje','Allianz','Auto'].indexOf(cat)<0){
         const _lab=rateNorm(CAT_HR[cat]||cat).trim(), _used=new Set();
         const _its=_pit.filter(function(x){ const nn=rateNorm(x.n).trim(); return nn.indexOf(_lab.slice(0,4))!==0 && !/^ostal/.test(nn) && !/besplatno/.test(nn) && (cat!=='Pets'||/barkibu/.test(nn)); }).sort(function(p,q){return q.a-p.a;});
         const _tk=function(n){ return rateNorm(String(n).replace(/\(.*?\)/g,' ')).split(/[^a-z0-9]+/).filter(function(t){return t.length>=4;}); };
@@ -4897,6 +4928,7 @@ var REV_RULES=[
 var REV_NEW=[
  [/zagreba[cč]ki\s+holding|zajedni[cč]ka\s+pri[cč]uva|pri[cč]uva/i,'Rezije'],
  [/hop\s+slobo|barkibu|wagging\s*rights/i,'Pets'],
+ [/\bhak\b|hrvatski\s+autoklub/i,'Auto'],
  [/ukvi|etamob/i,'Putovanje'],
  [/keba[bp]/i,'Food'],
  [/notino/i,'Beauty'],
